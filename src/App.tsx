@@ -60,6 +60,7 @@ import {
 } from "./lib/messages";
 import { resolveCityCoordinates, jitterFromId } from "./lib/geo";
 import LeafletMap from "./components/LeafletMap";
+import visionTechLogo from "./assets/visiontech-logo.jpg";
 import { StoriesBar } from "./components/Stories";
 import { type Story, fetchAdminStories, adminUpdateStoryStatus } from "./lib/stories";
 import {
@@ -4823,9 +4824,22 @@ export default function App() {
               </div>
             </div>
           </div>
-          <div className="flex flex-col gap-2 pt-6 text-xs text-white/40 sm:flex-row sm:items-center sm:justify-between">
+          <div className="flex flex-col gap-4 pt-6 text-xs text-white/40 sm:flex-row sm:items-center sm:justify-between">
             <p>© 2026 Économia. Pensé pour l'économie locale africaine.</p>
-            <p>Version prototype MVP TOUNSI KAMMOGNE YVAN MARCEL</p>
+            <div className="flex flex-col gap-3 sm:items-end">
+              <div className="flex items-center gap-3">
+                <span className="text-[11px] font-semibold uppercase tracking-[0.18em] text-white/50">Propulsé par</span>
+                <span className="flex items-center rounded-2xl bg-white px-3 py-1.5 shadow-lg shadow-black/30 ring-1 ring-black/5">
+                  <img
+                    src={visionTechLogo}
+                    alt="VisionTech — Voir plus loin, créer l'avenir"
+                    className="h-12 w-auto"
+                    loading="lazy"
+                  />
+                </span>
+              </div>
+              <p>Version prototype MVP — TOUNSI KAMMOGNE YVAN MARCEL</p>
+            </div>
           </div>
         </div>
       </footer>
