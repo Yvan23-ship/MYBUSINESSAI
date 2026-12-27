@@ -1,0 +1,12 @@
+# Configuration des Edge Functions Économia (verify_jwt)
+[functions.ai-assistant]
+verify_jwt = false
+
+[functions.admin-create-user]
+verify_jwt = false
+
+[functions.wallet]
+verify_jwt = true
+
+[functions.order-escrow]
+verify_jwt = true
