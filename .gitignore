@@ -15,3 +15,6 @@ project-ref
 rest-version
 storage-migration
 storage-version
+
+# Local backups (may contain keys)
+.env.local.bak
