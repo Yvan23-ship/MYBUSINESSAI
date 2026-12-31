@@ -901,3 +901,11 @@ export async function fetchRecentCommunityPosts(limit = 12): Promise<CommunityPo
     })
     .filter((post): post is CommunityPost => post !== null);
 }
+
+// Incrémente le compteur de vues d'une vidéo (fonction SQL increment_video_view, SECURITY DEFINER).
+// Appel fire-and-forget — un échec réseau ne doit jamais bloquer la lecture.
+export async function incrementVideoView(videoId: string): Promise<void> {
+  if (!supabase) return;
+  const { error } = await supabase.rpc("increment_video_view", { p_video_id: videoId });
+  if (error) throw error;
+}

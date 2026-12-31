@@ -9,9 +9,11 @@ import {
   BadgeCheck,
   BarChart3,
   Bell,
+  Bookmark,
   Bot,
   Briefcase,
   Check,
+  CheckCircle2,
   Copy,
   Eye,
   EyeOff,
@@ -20,6 +22,7 @@ import {
   Heart,
   Home,
   ImagePlus,
+  Inbox,
   LayoutDashboard,
   Leaf,
   LoaderCircle,
@@ -119,6 +122,7 @@ import {
   deleteBusinessPost,
   uploadBusinessMedia,
   fetchBusinessDirectory,
+  incrementVideoView,
   type PlatformStats,
   type Testimonial,
   type BusinessProfile,
@@ -127,6 +131,7 @@ import {
   type DirectoryBusiness,
 } from "./lib/database";
 import { BusinessPostCard } from "./components/BusinessPostCard";
+import { BootSplash } from "./components/BootSplash";
 
 // Le type Notification local a été retiré : les notifications viennent désormais
 // systématiquement de la table Supabase notifications (voir NotificationRow, lib/notifications.ts).
@@ -1300,12 +1305,19 @@ function AdminDashboard({
     { value: "payments" as const, label: "Paiements MoMo", icon: Wallet },
   ];
   const metrics: { label: string; value: number; icon: LucideIcon; note: string }[] = [
-    { label: "Utilisateurs", value: users.length, icon: Users, note: "+12% ce mois" },
+    { label: "Utilisateurs", value: users.length, icon: Users, note: `${users.filter((user) => user.verified).length} membres vérifiés` },
     { label: "Offres actives", value: products.filter((product) => product.status !== "Masqué").length, icon: Store, note: "Catalogue public" },
     { label: "Stories actives", value: stories.length, icon: Play, note: "Expiration sous 24 h" },
     { label: "Vidéos à vérifier", value: videos.filter((video) => video.status === "En attente").length, icon: Film, note: "Économia Media" },
     { label: "À modérer", value: openReports.length, icon: Flag, note: "Action recommandée" },
   ];
+  const queueItems = [
+    { label: "Certifications à examiner", count: verificationRequests.filter((request) => request.status === "pending").length, tab: "verification" as const, icon: UserCheck, tone: "bg-amber-400/15 text-amber-300" },
+    { label: "Vidéos à valider", count: videos.filter((video) => video.status === "En attente").length, tab: "videos" as const, icon: Film, tone: "bg-sky-400/15 text-sky-300" },
+    { label: "Stories à modérer", count: stories.filter((story) => story.status === "pending").length, tab: "stories" as const, icon: Play, tone: "bg-violet-400/15 text-violet-300" },
+    { label: "Signalements ouverts", count: openReports.length, tab: "reports" as const, icon: Flag, tone: "bg-rose-400/15 text-rose-300" },
+  ];
+  const queueTotal = queueItems.reduce((total, item) => total + item.count, 0);
 
   return (
     <div className="min-h-screen bg-[#f3f5f1] text-stone-900">
@@ -1376,10 +1388,30 @@ function AdminDashboard({
                   </div>
                 </div>
                 <div className="rounded-2xl bg-emerald-950 p-6 text-white">
-                  <ShieldCheck size={25} className="text-lime-300" />
-                  <h2 className="mt-6 font-display text-2xl font-semibold">Qualité de la plateforme</h2>
-                  <p className="mt-3 text-sm leading-6 text-white/65">La majorité des offres sont conformes. Vérifiez les signalements ouverts pour maintenir la confiance.</p>
-                  <button onClick={() => setTab("reports")} className="mt-6 rounded-full bg-lime-300 px-5 py-3 text-xs font-black text-emerald-950">Ouvrir la modération</button>
+                  <div className="flex items-center justify-between gap-3">
+                    <span className="grid h-11 w-11 place-items-center rounded-xl bg-lime-300 text-emerald-950"><Inbox size={20} /></span>
+                    {queueTotal > 0
+                      ? <span className="rounded-full bg-lime-300 px-3 py-1.5 text-[11px] font-black uppercase tracking-wide text-emerald-950">{queueTotal} à traiter</span>
+                      : <span className="rounded-full bg-emerald-900 px-3 py-1.5 text-[11px] font-black uppercase tracking-wide text-lime-300">Tout est traité</span>}
+                  </div>
+                  <h2 className="mt-5 font-display text-2xl font-semibold">File d'attente</h2>
+                  <p className="mt-1.5 text-sm leading-6 text-white/60">Ce qui attend votre validation, dans l'ordre de priorité.</p>
+                  {queueTotal > 0 ? (
+                    <div className="mt-5 space-y-2">
+                      {queueItems.filter((item) => item.count > 0).map(({ label, count, tab: target, icon: Icon, tone }) => (
+                        <button key={label} onClick={() => setTab(target)} className="flex w-full items-center gap-3 rounded-xl bg-white/5 p-3 text-left transition hover:bg-white/10">
+                          <span className={`grid h-9 w-9 shrink-0 place-items-center rounded-lg ${tone}`}><Icon size={17} /></span>
+                          <span className="min-w-0 flex-1 text-sm font-bold text-white/85">{label}</span>
+                          <span className="grid h-7 min-w-7 place-items-center rounded-full bg-white/10 px-2 text-xs font-black text-lime-300">{count}</span>
+                        </button>
+                      ))}
+                    </div>
+                  ) : (
+                    <div className="mt-6 flex flex-col items-center gap-3 rounded-2xl border border-emerald-800 bg-emerald-900/40 p-6 text-center">
+                      <CheckCircle2 size={28} className="text-lime-300" />
+                      <p className="text-sm font-bold leading-6 text-white/85">Certifications, vidéos, stories et signalements : la plateforme est à jour.</p>
+                    </div>
+                  )}
                 </div>
               </div>
             </>
@@ -1830,33 +1862,110 @@ function PublishEducationalVideoModal({
 
 // Détecte un lien Google Drive et le convertit en URL de lecteur intégrable
 // (Drive refuse la lecture directe via une balise <video>, il faut son propre lecteur).
-function VideoPlayerModal({ video, onClose, onShare }: { video: EducationalVideo; onClose: () => void; onShare: () => void }) {
+function VideoPlayerModal({ video, related, onOpenRelated, onClose, onShare }: { video: EducationalVideo; related: EducationalVideo[]; onOpenRelated: (video: EducationalVideo) => void; onClose: () => void; onShare: () => void }) {
   const driveEmbedUrl = getDriveEmbedUrl(video.videoUrl);
+  const storageKey = "economia-saved-videos";
+  const [saved, setSaved] = useState<boolean>(() => {
+    try { return (JSON.parse(localStorage.getItem(storageKey) ?? "[]") as number[]).includes(video.id); } catch { return false; }
+  });
+
+  useEffect(() => {
+    try { setSaved((JSON.parse(localStorage.getItem(storageKey) ?? "[]") as number[]).includes(video.id)); } catch { setSaved(false); }
+    // Mémorise la dernière vidéo regardée (reprise possible depuis /savoir-faire)
+    try {
+      localStorage.setItem("economia-last-video", JSON.stringify({
+        databaseId: video.databaseId ?? null,
+        id: video.id,
+        title: video.title,
+        thumbnailUrl: video.thumbnailUrl ?? null,
+        at: Date.now(),
+      }));
+    } catch { /* stockage indisponible */ }
+    // Compteur de vues réel (fonction SQL increment_video_view)
+    if (video.databaseId) void incrementVideoView(video.databaseId).catch(() => {});
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [video.databaseId, video.id]);
+
+  const toggleSave = () => {
+    try {
+      const current = JSON.parse(localStorage.getItem(storageKey) ?? "[]") as number[];
+      const next = saved ? current.filter((entry) => entry !== video.id) : [...current, video.id];
+      localStorage.setItem(storageKey, JSON.stringify(next));
+      setSaved(!saved);
+    } catch { setSaved(!saved); }
+  };
+
   return (
     <ModalShell onClose={onClose} label={video.title} wide>
-      <div className="bg-black lg:rounded-t-[2rem]">
-        {driveEmbedUrl ? (
-          <iframe
-            src={driveEmbedUrl}
-            allow="autoplay"
-            allowFullScreen
-            className="aspect-video max-h-[70dvh] w-full"
-            title={video.title}
-          />
-        ) : (
-          <video src={video.videoUrl} poster={video.thumbnailUrl} controls autoPlay playsInline preload="metadata" className="aspect-video max-h-[70dvh] w-full object-contain" />
+      <div className="relative bg-black sm:rounded-t-[2rem]">
+        {/* Halo ambiant : vignette de l'affiche diffusée en arrière-plan */}
+        {video.thumbnailUrl && (
+          <img src={video.thumbnailUrl} alt="" aria-hidden="true" className="pointer-events-none absolute inset-0 h-full w-full scale-110 object-cover opacity-30 blur-2xl" />
         )}
+        <div className="relative">
+          {driveEmbedUrl ? (
+            <iframe
+              src={driveEmbedUrl}
+              allow="autoplay"
+              allowFullScreen
+              className="aspect-video max-h-[70dvh] w-full"
+              title={video.title}
+            />
+          ) : (
+            <video src={video.videoUrl} poster={video.thumbnailUrl} controls autoPlay playsInline preload="metadata" className="aspect-video max-h-[70dvh] w-full object-contain" />
+          )}
+        </div>
       </div>
-      <div className="p-5 pb-[max(1.25rem,env(safe-area-inset-bottom))] min-[380px]:p-7 sm:p-10">
-        <div className="flex flex-wrap items-center gap-2 text-xs font-bold text-emerald-700">
-          <span>{video.category}</span><span>·</span><span>{video.level}</span><span>·</span><span>{formatDuration(video.duration)}</span>
+      <div className="p-5 pb-[max(1.25rem,env(safe-area-inset-bottom))] min-[380px]:p-7 sm:p-8">
+        <div className="flex flex-wrap items-center gap-2 text-[11px] font-black uppercase tracking-[0.12em] text-emerald-700">
+          <span className="rounded-full bg-emerald-50 px-3 py-1">{video.category}</span>
+          <span className="rounded-full bg-stone-100 px-3 py-1 text-stone-500">{video.level}</span>
+          <span className="rounded-full bg-stone-100 px-3 py-1 text-stone-500">{formatDuration(video.duration)}</span>
         </div>
-        <h2 className="mt-3 text-balance font-display text-3xl font-semibold leading-tight text-emerald-950 sm:text-4xl">{video.title}</h2>
-        <p className="mt-4 max-w-3xl text-sm leading-7 text-stone-600 sm:text-base">{video.description}</p>
-        <div className="mt-6 flex flex-wrap items-center justify-between gap-4 border-t border-stone-200 pt-5">
-          <div className="flex items-center gap-3"><span className="grid h-11 w-11 place-items-center rounded-full bg-emerald-950 text-xs font-black text-lime-300">{video.creator.slice(0, 2).toUpperCase()}</span><div><p className="text-sm font-bold">{video.creator}</p><p className="text-xs text-stone-400">{video.views.toLocaleString("fr-FR")} vues · {video.publishedAt}</p></div></div>
-          <div className="flex gap-2"><button onClick={onShare} className="flex min-h-11 items-center gap-2 rounded-full border border-stone-200 px-5 text-xs font-black text-stone-600"><Share2 size={16} /> Partager</button><button className="flex min-h-11 items-center gap-2 rounded-full border border-stone-200 px-5 text-xs font-black text-stone-600"><Heart size={16} /> J'aime</button></div>
+        <h2 className="mt-4 text-balance font-display text-2xl font-semibold leading-tight text-emerald-950 sm:text-4xl">{video.title}</h2>
+        <p className="mt-3 max-w-3xl text-sm leading-7 text-stone-600 sm:text-base">{video.description}</p>
+
+        <div className="mt-5 flex flex-wrap items-center justify-between gap-4 border-t border-stone-200 pt-5">
+          <div className="flex items-center gap-3">
+            <span className="grid h-12 w-12 place-items-center rounded-full bg-emerald-950 text-xs font-black text-lime-300">{video.creator.slice(0, 2).toUpperCase()}</span>
+            <div>
+              <p className="text-sm font-bold text-stone-900">{video.creator}</p>
+              <p className="text-xs text-stone-400">{(video.views + 1).toLocaleString("fr-FR")} vues · {video.publishedAt}</p>
+            </div>
+          </div>
+          <div className="flex flex-wrap gap-2">
+            <button onClick={onShare} className="flex min-h-11 items-center gap-2 rounded-full border border-stone-200 px-5 text-xs font-black text-stone-600 transition hover:border-emerald-700 hover:text-emerald-900"><Share2 size={16} /> Partager</button>
+            <button
+              onClick={toggleSave}
+              aria-pressed={saved}
+              className={`flex min-h-11 items-center gap-2 rounded-full border px-5 text-xs font-black transition ${saved ? "border-emerald-950 bg-emerald-950 text-lime-300" : "border-stone-200 text-stone-600 hover:border-emerald-700 hover:text-emerald-900"}`}
+            >
+              <Bookmark size={16} fill={saved ? "currentColor" : "none"} /> {saved ? "Enregistrée" : "Enregistrer"}
+            </button>
+          </div>
         </div>
+
+        {related.length > 0 && (
+          <div className="mt-7 border-t border-stone-200 pt-6">
+            <p className="text-[11px] font-black uppercase tracking-[0.18em] text-emerald-700">À regarder ensuite</p>
+            <div className="no-scrollbar -mx-1 mt-4 flex gap-4 overflow-x-auto px-1 pb-2">
+              {related.map((item) => (
+                <button key={item.id} onClick={() => onOpenRelated(item)} className="group w-44 shrink-0 text-left sm:w-52">
+                  <span className="relative block aspect-video overflow-hidden rounded-xl bg-emerald-950">
+                    {item.thumbnailUrl ? (
+                      <img src={item.thumbnailUrl} alt="" loading="lazy" className="h-full w-full object-cover transition duration-500 group-hover:scale-105" />
+                    ) : (
+                      <span className="grid h-full w-full place-items-center text-lime-300"><Play size={22} fill="currentColor" /></span>
+                    )}
+                    <span className="absolute bottom-1.5 right-1.5 rounded bg-black/75 px-1.5 py-0.5 text-[9px] font-black text-white">{formatDuration(item.duration)}</span>
+                  </span>
+                  <span className="mt-2 line-clamp-2 block text-xs font-bold leading-snug text-stone-800 transition group-hover:text-emerald-900">{item.title}</span>
+                  <span className="mt-0.5 block truncate text-[10px] text-stone-400">{item.creator} · {item.views.toLocaleString("fr-FR")} vues</span>
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
       </div>
     </ModalShell>
   );
@@ -3040,7 +3149,9 @@ export default function App() {
 
   if (adminView) {
     return (
-      <AdminDashboard
+      <>
+        <BootSplash />
+        <AdminDashboard
         products={products}
         videos={educationalVideos}
         verificationRequests={verificationRequests}
@@ -3112,12 +3223,14 @@ export default function App() {
         onToggleUserVerification={(id) => setAdminUsers((current) => current.map((user) => user.id === id ? { ...user, verified: !user.verified } : user))}
         onToggleUserStatus={(id) => setAdminUsers((current) => current.map((user) => user.id === id ? { ...user, status: user.status === "Actif" ? "Suspendu" : "Actif" } : user))}
         onResolveReport={(id) => setReports((current) => current.map((report) => report.id === id ? { ...report, status: "Résolu" } : report))}
-      />
+        />
+      </>
     );
   }
 
   return (
     <div className="min-h-screen overflow-x-hidden bg-[#f7f5ed] text-stone-900">
+      <BootSplash />
       <header className={`fixed inset-x-0 top-0 z-50 border-b backdrop-blur-xl transition-shadow duration-300 ${userName ? `border-stone-200 bg-[#faf9f4]/95 text-emerald-950 ${headerElevated ? "shadow-lg shadow-stone-900/10" : "shadow-sm"}` : `border-white/10 bg-emerald-950/90 text-white ${headerElevated ? "shadow-lg shadow-black/40" : ""}`}`}>
         <div className="mx-auto flex h-[68px] max-w-[1600px] items-center justify-between px-4 sm:h-[72px] sm:px-6 lg:px-8 xl:px-12">
           <button type="button" onClick={goHome} aria-label="Économia — accueil">
@@ -3667,7 +3780,15 @@ export default function App() {
             }}
           />
         )}
-        {selectedVideo && <VideoPlayerModal video={selectedVideo} onClose={() => { setSelectedVideo(null); clearSharedRoute(); }} onShare={() => void sharePublication("video", selectedVideo.databaseId || String(selectedVideo.id), selectedVideo.title, selectedVideo.status === "En attente")} />}
+        {selectedVideo && (
+          <VideoPlayerModal
+            video={selectedVideo}
+            related={educationalVideos.filter((entry) => entry.id !== selectedVideo.id && entry.status !== "Masqué").sort((a, b) => (a.category === selectedVideo.category ? -1 : 0) - (b.category === selectedVideo.category ? -1 : 0)).slice(0, 8)}
+            onOpenRelated={(next) => setSelectedVideo(next)}
+            onClose={() => { setSelectedVideo(null); clearSharedRoute(); }}
+            onShare={() => void sharePublication("video", selectedVideo.databaseId || String(selectedVideo.id), selectedVideo.title, selectedVideo.status === "En attente")}
+          />
+        )}
         {notificationsOpen && (
           <NotificationsModal
             onClose={() => setNotificationsOpen(false)}

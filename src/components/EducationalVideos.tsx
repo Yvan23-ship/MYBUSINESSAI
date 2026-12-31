@@ -44,7 +44,7 @@ export function getDriveEmbedUrl(url: string): string | null {
 export function EducationalVideoCard({ video, onOpen }: { video: EducationalVideo; onOpen: () => void }) {
   const driveEmbedUrl = getDriveEmbedUrl(video.videoUrl);
   return (
-    <motion.article initial={{ opacity: 0, y: 20 }} whileInView={{ opacity: 1, y: 0 }} viewport={{ once: true, margin: "-30px" }} className="group min-w-0">
+    <motion.article initial={{ opacity: 0, y: 20 }} whileInView={{ opacity: 1, y: 0 }} viewport={{ once: true, margin: "-30px" }} whileHover={{ y: -4 }} className="group min-w-0">
       <button onClick={onOpen} className="block w-full text-left">
         <span className="relative block aspect-video overflow-hidden rounded-[1.25rem] bg-emerald-950">
           {video.thumbnailUrl ? (
