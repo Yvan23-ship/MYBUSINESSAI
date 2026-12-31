@@ -61,7 +61,7 @@ export function StoriesBar({ onOpenListing, onOpenBusiness }: {
             onClick={() => setActiveIndex(index)}
             className="group w-[76px] shrink-0 text-center"
           >
-            <span className="mx-auto block h-[68px] w-[68px] rounded-full bg-[linear-gradient(135deg,#bef264,#047857,#f59e0b)] p-[2.5px] transition group-hover:scale-105">
+            <span className="mx-auto block h-[68px] w-[68px] rounded-full bg-[linear-gradient(135deg,#bef264,#047857,#f59e0b)] p-[2.5px] shadow-md shadow-emerald-900/20 transition duration-300 group-hover:scale-105 group-hover:shadow-lg">
               <span className="block h-full w-full rounded-full border-2 border-white bg-white p-0.5">
                 {story.mediaType === "image" ? (
                   <img src={story.mediaUrl} alt={story.title} className="h-full w-full rounded-full object-cover" />

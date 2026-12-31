@@ -3,6 +3,7 @@ import { useNavigate } from "react-router-dom";
 import { motion } from "framer-motion";
 import {
   ArrowRight,
+  BadgeCheck,
   Briefcase,
   Check,
   ChevronDown,
@@ -49,9 +50,10 @@ function ProductCard({
       whileInView={{ opacity: 1, y: 0 }}
       viewport={{ once: true, margin: "-40px" }}
       transition={{ duration: 0.45, delay: Math.min(index * 0.07, 0.28) }}
+      whileHover={{ y: -6 }}
       className="group min-w-0"
     >
-      <div className="relative mb-4 aspect-[4/3] overflow-hidden rounded-[1.4rem] bg-stone-200">
+      <div className="relative mb-4 aspect-[4/3] overflow-hidden rounded-[1.4rem] bg-stone-200 shadow-sm ring-1 ring-black/5 transition-shadow duration-500 group-hover:shadow-2xl group-hover:shadow-emerald-950/20">
         <button
           type="button"
           onClick={onOpen}
@@ -61,18 +63,36 @@ function ProductCard({
           <img
             src={product.image}
             alt={product.title}
-            className="h-full w-full object-cover transition duration-700 group-hover:scale-105"
+            className="h-full w-full object-cover transition duration-700 ease-out group-hover:scale-[1.06]"
             loading="lazy"
             decoding="async"
           />
         </button>
+        {(typeof product.trustScore === "number" && product.trustScore >= 70) || product.verified ? (
+          <span className="pointer-events-none absolute left-3 top-3 flex items-center gap-1 rounded-full bg-emerald-950/85 py-1 pl-1.5 pr-2.5 text-[9px] font-black uppercase tracking-[0.08em] text-lime-300 backdrop-blur-sm">
+            <BadgeCheck size={12} strokeWidth={2.5} />
+            {typeof product.trustScore === "number" && product.trustScore >= 70 ? `Confiance ${Math.round(product.trustScore)}` : "Vérifié"}
+          </span>
+        ) : null}
+        <span className="pointer-events-none absolute bottom-3 left-1/2 -translate-x-1/2 translate-y-2 rounded-full bg-white/95 px-4 py-2 text-[10px] font-black uppercase tracking-[0.14em] text-emerald-950 opacity-0 shadow-lg backdrop-blur transition-all duration-300 group-hover:translate-y-0 group-hover:opacity-100">
+          Aperçu rapide
+        </span>
         <button
           type="button"
           onClick={onFavorite}
           aria-label={favorite ? "Retirer des favoris" : "Ajouter aux favoris"}
-          className="absolute right-3 top-3 grid h-10 w-10 place-items-center rounded-full bg-white/90 text-emerald-950 shadow-sm backdrop-blur transition hover:scale-105"
+          aria-pressed={favorite}
+          className="absolute right-3 top-3 grid h-10 w-10 place-items-center rounded-full bg-white/90 shadow-sm backdrop-blur transition hover:scale-110 active:scale-90"
         >
-          <Heart size={19} fill={favorite ? "currentColor" : "none"} />
+          <motion.span
+            key={String(favorite)}
+            initial={{ scale: favorite ? 0.2 : 1 }}
+            animate={{ scale: 1 }}
+            transition={{ type: "spring", stiffness: 550, damping: 15 }}
+            className={favorite ? "text-rose-500" : "text-emerald-950"}
+          >
+            <Heart size={19} fill={favorite ? "currentColor" : "none"} strokeWidth={2.2} />
+          </motion.span>
         </button>
       </div>
       <button type="button" onClick={onOpen} className="block w-full text-left">
@@ -265,9 +285,9 @@ function PopularProductsRail({ products, onOpen }: { products: Product[]; onOpen
           </div>
           <span className="hidden text-xs font-semibold text-stone-400 sm:block">Classés par note et nombre d'avis</span>
         </div>
-        <div className="no-scrollbar -mx-1 mt-6 flex gap-4 overflow-x-auto px-1 pb-3">
+        <div className="no-scrollbar -mx-1 mt-6 flex snap-x snap-mandatory gap-4 overflow-x-auto px-1 pb-3">
           {popular.map((product) => (
-            <button key={product.id} onClick={() => onOpen(product)} className="group w-40 shrink-0 text-left sm:w-48">
+            <button key={product.id} onClick={() => onOpen(product)} className="group w-40 shrink-0 snap-start text-left sm:w-48">
               <span className="block aspect-[4/3] overflow-hidden rounded-2xl bg-stone-200">
                 <img src={product.image} alt={product.title} loading="lazy" className="h-full w-full object-cover transition duration-500 group-hover:scale-105" />
               </span>

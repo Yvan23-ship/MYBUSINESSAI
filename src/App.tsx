@@ -2807,6 +2807,15 @@ export default function App() {
     localStorage.setItem("economia-favorites", JSON.stringify(favorites));
   }, [favorites]);
 
+  // Header qui se densifie au scroll (ombre renforcée une fois la page descendue)
+  const [headerElevated, setHeaderElevated] = useState(false);
+  useEffect(() => {
+    const onScroll = () => setHeaderElevated(window.scrollY > 16);
+    onScroll();
+    window.addEventListener("scroll", onScroll, { passive: true });
+    return () => window.removeEventListener("scroll", onScroll);
+  }, []);
+
   useEffect(() => {
     if (!isSupabaseConfigured) return;
     void fetchPublicListings()
@@ -3164,7 +3173,7 @@ export default function App() {
 
   return (
     <div className="min-h-screen overflow-x-hidden bg-[#f7f5ed] text-stone-900">
-      <header className={`fixed inset-x-0 top-0 z-50 border-b backdrop-blur-xl ${userName ? "border-stone-200 bg-[#faf9f4]/95 text-emerald-950 shadow-sm" : "border-white/10 bg-emerald-950/90 text-white"}`}>
+      <header className={`fixed inset-x-0 top-0 z-50 border-b backdrop-blur-xl transition-shadow duration-300 ${userName ? `border-stone-200 bg-[#faf9f4]/95 text-emerald-950 ${headerElevated ? "shadow-lg shadow-stone-900/10" : "shadow-sm"}` : `border-white/10 bg-emerald-950/90 text-white ${headerElevated ? "shadow-lg shadow-black/40" : ""}`}`}>
         <div className="mx-auto flex h-[68px] max-w-[1600px] items-center justify-between px-4 sm:h-[72px] sm:px-6 lg:px-8 xl:px-12">
           <button type="button" onClick={goHome} aria-label="Économia — accueil">
             <Logo light={!userName} />
@@ -3248,6 +3257,9 @@ export default function App() {
               aria-label="Messages"
             >
               <MessageCircle size={19} />
+              {unreadNotifications > 0 && (
+                <span className="absolute right-0.5 top-0.5 grid h-4 min-w-4 place-items-center rounded-full bg-rose-500 px-1 text-[9px] font-black text-white">{unreadNotifications > 9 ? "9+" : unreadNotifications}</span>
+              )}
             </button>
             <button
               type="button"
@@ -3509,12 +3521,22 @@ export default function App() {
                 key={to}
                 to={to}
                 end={to === "/"}
-                className={({ isActive }) => `flex flex-col items-center justify-center gap-0.5 rounded-xl py-1.5 outline-none transition ${isActive ? "text-emerald-900" : "text-stone-400 hover:text-stone-600"}`}
+                className={({ isActive }) => `flex flex-col items-center justify-center gap-0.5 rounded-xl py-1.5 outline-none transition active:scale-95 ${isActive ? "text-emerald-900" : "text-stone-400 hover:text-stone-600"}`}
               >
                 {({ isActive }) => (
                   <>
-                    <span className={`grid h-8 w-12 place-items-center rounded-full transition-colors ${isActive ? "bg-emerald-950 text-lime-300" : "bg-transparent"}`}>
-                      <Icon size={19} strokeWidth={isActive ? 2.4 : 2} />
+                    <span className="relative grid h-8 w-12 place-items-center">
+                      {isActive && (
+                        <motion.span
+                          layoutId="bottom-nav-active-pill"
+                          transition={{ type: "spring", stiffness: 440, damping: 34 }}
+                          className="absolute inset-0 rounded-full bg-emerald-950"
+                        />
+                      )}
+                      <Icon size={19} strokeWidth={isActive ? 2.4 : 2} className={`relative transition-colors duration-200 ${isActive ? "text-lime-300" : ""}`} />
+                      {to === "/messages" && unreadNotifications > 0 && (
+                        <span className="absolute -right-1 -top-1 grid h-4 min-w-4 place-items-center rounded-full bg-rose-500 px-1 text-[8px] font-black text-white ring-2 ring-[#faf9f4]">{unreadNotifications > 9 ? "9+" : unreadNotifications}</span>
+                      )}
                     </span>
                     <span className="text-[8.5px] font-black uppercase leading-none tracking-wide min-[380px]:text-[9px]">{label}</span>
                   </>
@@ -3530,8 +3552,9 @@ export default function App() {
           initial={{ opacity: 0, scale: 0.7 }}
           animate={{ opacity: 1, scale: 1 }}
           whileHover={{ y: -3 }}
+          whileTap={{ scale: 0.94 }}
           onClick={() => setAiOpen(true)}
-          className="fixed bottom-24 right-4 z-[60] flex items-center gap-2 rounded-full bg-lime-300 px-4 py-3.5 text-sm font-black text-emerald-950 shadow-xl shadow-emerald-950/20 sm:bottom-6 sm:right-6"
+          className="fixed bottom-24 right-4 z-[60] flex items-center gap-2 rounded-full bg-lime-300 px-4 py-3.5 text-sm font-black text-emerald-950 shadow-xl shadow-lime-400/25 sm:bottom-6 sm:right-6"
         >
           <WandSparkles size={19} /> <span className="hidden sm:inline">Demander à Éco</span>
         </motion.button>
