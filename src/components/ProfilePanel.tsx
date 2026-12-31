@@ -1,0 +1,215 @@
+import { useState } from "react";
+import { motion } from "framer-motion";
+import type { LucideIcon } from "lucide-react";
+import { LoaderCircle, LogOut, PackageCheck, Settings, ShieldCheck, ShoppingCart, Store } from "lucide-react";
+import { ModalShell } from "./ModalShell";
+import { WalletPanel } from "./WalletPanel";
+import { RealOrdersPanel } from "./OrdersPanels";
+import { formatPrice, type Order, type Product } from "../lib/marketplace";
+
+export function ProfilePanel({
+  variant = "modal",
+  userName,
+  userVerified,
+  verificationStatus,
+  orders,
+  products,
+  onClose,
+  onPublish,
+  onRequestVerification,
+  onLogout,
+  onEditProfile,
+}: {
+  variant?: "modal" | "page";
+  userName: string;
+  userVerified: boolean;
+  verificationStatus?: "pending" | "approved" | "rejected";
+  orders: Order[];
+  products: Product[];
+  onClose: () => void;
+  onPublish: () => void;
+  onRequestVerification: (note: string) => Promise<void> | void;
+  onLogout: () => Promise<void> | void;
+  onEditProfile?: () => void;
+}) {
+  const [tab, setTab] = useState<"activity" | "orders" | "offers">("activity");
+  const [verificationOpen, setVerificationOpen] = useState(false);
+  const [verificationNote, setVerificationNote] = useState("");
+  const [verificationLoading, setVerificationLoading] = useState(false);
+  const [verificationError, setVerificationError] = useState("");
+  const [buyerOrdersCount, setBuyerOrdersCount] = useState(0);
+  const [sellerOrdersCount, setSellerOrdersCount] = useState(0);
+  const realOrdersCount = buyerOrdersCount + sellerOrdersCount;
+  const ownProducts = products.filter((product) => product.seller === "Votre boutique");
+  const profileStats: { label: string; value: string | number; icon: LucideIcon }[] = [
+    { label: "Offres publiées", value: ownProducts.length, icon: Store },
+    { label: "Demandes en cours", value: orders.filter((order) => order.status !== "Terminée").length, icon: ShoppingCart },
+    { label: "Commandes suivies", value: realOrdersCount, icon: PackageCheck },
+  ];
+
+  const content = (
+    <>
+      <div className="min-h-0 p-5 pb-[max(1.25rem,env(safe-area-inset-bottom))] pt-9 min-[380px]:p-6 min-[380px]:pt-10 sm:min-h-[600px] sm:p-10">
+        <div className="flex flex-col gap-5 pr-10 sm:flex-row sm:items-center">
+          <span className="grid h-20 w-20 shrink-0 place-items-center rounded-full bg-emerald-950 font-display text-2xl text-lime-300">
+            {userName.slice(0, 2).toUpperCase()}
+          </span>
+          <div className="min-w-0 flex-1">
+            <p className="text-xs font-black uppercase tracking-[0.18em] text-emerald-700">Espace membre</p>
+            <h2 className="mt-1 truncate font-display text-3xl font-semibold text-emerald-950">{userName}</h2>
+            <p className="mt-1 flex items-center gap-1.5 text-sm text-stone-500">
+              Profil membre Économia
+              {userVerified && <ShieldCheck size={16} className="text-emerald-700" />}
+            </p>
+          </div>
+          {onEditProfile && (
+            <button onClick={onEditProfile} className="flex w-fit items-center gap-2 rounded-full border border-stone-200 px-4 py-2.5 text-xs font-bold text-stone-600 transition hover:border-emerald-400 hover:text-emerald-800">
+              <Settings size={15} /> Modifier ma page
+            </button>
+          )}
+        </div>
+
+        <div className={`mt-6 rounded-2xl border p-5 ${userVerified ? "border-emerald-200 bg-emerald-50" : verificationStatus === "pending" ? "border-amber-200 bg-amber-50" : "border-stone-200 bg-white"}`}>
+          <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
+            <div className="flex items-start gap-3">
+              <span className={`grid h-11 w-11 shrink-0 place-items-center rounded-full ${userVerified ? "bg-emerald-700 text-white" : "bg-stone-100 text-stone-500"}`}><ShieldCheck size={19} /></span>
+              <div>
+                <p className="text-sm font-black text-stone-900">{userVerified ? "Profil professionnel certifié" : verificationStatus === "pending" ? "Certification en cours d'examen" : "Renforcez la confiance de vos clients"}</p>
+                <p className="mt-1 text-xs leading-5 text-stone-500">{userVerified ? "Votre badge indique que votre identité professionnelle a été vérifiée." : verificationStatus === "pending" ? "Un administrateur étudie votre demande. Vous recevrez une notification." : "Envoyez une demande. Seul un administrateur peut accorder le badge certifié."}</p>
+              </div>
+            </div>
+            {!userVerified && verificationStatus !== "pending" && <button onClick={() => setVerificationOpen((current) => !current)} className="shrink-0 rounded-full bg-emerald-950 px-5 py-3 text-xs font-black text-white">Demander le badge</button>}
+          </div>
+          {verificationOpen && !userVerified && verificationStatus !== "pending" && (
+            <form
+              onSubmit={async (event) => {
+                event.preventDefault();
+                setVerificationLoading(true);
+                setVerificationError("");
+                try {
+                  await onRequestVerification(verificationNote);
+                  setVerificationOpen(false);
+                } catch (error) {
+                  setVerificationError(error instanceof Error ? error.message : "Demande impossible.");
+                } finally {
+                  setVerificationLoading(false);
+                }
+              }}
+              className="mt-5 border-t border-stone-200 pt-4"
+            >
+              <label className="block text-xs font-bold text-stone-600">Présentez votre activité et les éléments qui permettent de la vérifier<textarea value={verificationNote} onChange={(event) => setVerificationNote(event.target.value)} required minLength={10} rows={3} placeholder="Nom de l'activité, localisation, existence légale ou présence physique..." className="mt-2 w-full resize-none rounded-xl border border-stone-200 bg-white px-4 py-3 text-sm font-normal outline-none focus:border-emerald-700" /></label>
+              {verificationError && <p className="mt-2 text-xs font-bold text-rose-700">{verificationError}</p>}
+              <button disabled={verificationLoading} className="mt-3 flex min-h-11 items-center gap-2 rounded-xl bg-emerald-950 px-5 text-xs font-black text-white disabled:opacity-50">{verificationLoading && <LoaderCircle size={15} className="animate-spin" />} Envoyer la demande</button>
+            </form>
+          )}
+        </div>
+
+        <div className="no-scrollbar mt-8 flex gap-5 overflow-x-auto border-b border-stone-200 sm:gap-6">
+          {([
+            ["activity", "Aperçu"],
+            ["orders", `Commandes (${orders.length + realOrdersCount})`],
+            ["offers", `Mes offres (${ownProducts.length})`],
+          ] as const).map(([value, label]) => (
+            <button
+              key={value}
+              onClick={() => setTab(value)}
+              className={`relative shrink-0 pb-3 text-sm font-bold ${tab === value ? "text-emerald-900" : "text-stone-400"}`}
+            >
+              {label}
+              {tab === value && <motion.span layoutId="profile-tab" className="absolute inset-x-0 -bottom-px h-0.5 bg-emerald-800" />}
+            </button>
+          ))}
+        </div>
+
+        {tab === "activity" && (
+          <div className="mt-7">
+            <WalletPanel />
+          <div className="mt-8 grid gap-4 sm:grid-cols-3">
+            {profileStats.map(({ label, value, icon: Icon }) => (
+              <div key={label} className="rounded-2xl bg-white p-5 shadow-sm">
+                <Icon size={19} className="text-emerald-700" />
+                <p className="mt-6 text-2xl font-black text-emerald-950">{String(value)}</p>
+                <p className="mt-1 text-xs font-semibold text-stone-500">{label}</p>
+              </div>
+            ))}
+            <div className="sm:col-span-3 rounded-2xl bg-emerald-950 p-6 text-white">
+              <p className="text-xs font-bold uppercase tracking-[0.16em] text-lime-300">Prochaine étape recommandée</p>
+              <div className="mt-3 flex flex-col justify-between gap-5 sm:flex-row sm:items-center">
+                <p className="max-w-xl font-display text-2xl font-semibold">Publiez votre première offre pour être découvert par de nouveaux clients.</p>
+                <button onClick={onPublish} className="shrink-0 rounded-full bg-lime-300 px-5 py-3 text-sm font-black text-emerald-950">Publier</button>
+              </div>
+            </div>
+          </div>
+          </div>
+        )}
+
+        {tab === "orders" && (
+          <div className="mt-6">
+            <RealOrdersPanel role="buyer" onCountChange={setBuyerOrdersCount} />
+            <RealOrdersPanel role="seller" onCountChange={setSellerOrdersCount} />
+          <div className="mt-6 divide-y divide-stone-200">
+            {orders.length ? orders.map((order) => (
+              <div key={order.id} className="flex flex-col gap-3 py-5 first:pt-0 min-[480px]:flex-row min-[480px]:items-center">
+                <span className="grid h-11 w-11 place-items-center rounded-full bg-amber-100 text-amber-800"><ShoppingCart size={18} /></span>
+                <div className="min-w-0 flex-1">
+                  <p className="truncate font-bold text-stone-900">{order.title}</p>
+                  <p className="mt-1 text-xs text-stone-500">{order.seller} · {order.date}</p>
+                </div>
+                <div className="min-[480px]:text-right">
+                  <p className="text-sm font-black text-emerald-950">{formatPrice(order.amount)}</p>
+                  <p className="mt-1 text-xs font-bold text-amber-700">{order.status}</p>
+                </div>
+              </div>
+            )) : (
+              <div className="py-16 text-center text-sm text-stone-500">Vous n'avez encore envoyé aucune demande.</div>
+            )}
+          </div>
+          </div>
+        )}
+
+        {tab === "offers" && (
+          <div className="mt-6">
+            {ownProducts.length ? (
+              <div className="grid gap-4 sm:grid-cols-2">
+                {ownProducts.map((product) => (
+                  <div key={product.id} className="flex gap-3 rounded-2xl bg-white p-3 shadow-sm">
+                    <img src={product.image} alt="" className="h-20 w-20 rounded-xl object-cover" />
+                    <div className="min-w-0 flex-1 py-1">
+                      <p className="truncate text-sm font-bold">{product.title}</p>
+                      <p className="mt-1 text-xs text-stone-500">{formatPrice(product.price)}</p>
+                      <p className="mt-2 text-[11px] font-bold text-amber-700">{product.status || "Publié"}</p>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            ) : (
+              <div className="py-16 text-center">
+                <Store size={28} className="mx-auto text-stone-300" />
+                <p className="mt-3 text-sm text-stone-500">Votre boutique n'a pas encore d'offre.</p>
+                <button onClick={onPublish} className="mt-4 text-sm font-black text-emerald-800 hover:underline">Créer une offre</button>
+              </div>
+            )}
+          </div>
+        )}
+
+        <button onClick={onLogout} className="mt-8 flex items-center gap-2 text-xs font-bold text-rose-700 hover:underline">
+          <LogOut size={15} /> Se déconnecter
+        </button>
+      </div>
+    </>
+  );
+
+  if (variant === "page") {
+    return (
+      <div className="overflow-hidden rounded-[1.5rem] border border-stone-200 bg-[#faf9f4] shadow-xl">
+        {content}
+      </div>
+    );
+  }
+
+  return (
+    <ModalShell onClose={onClose} label="Mon espace Économia" wide>
+      {content}
+    </ModalShell>
+  );
+}

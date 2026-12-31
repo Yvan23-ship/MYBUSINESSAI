@@ -234,7 +234,7 @@ function StoryViewer({ stories, startIndex, onClose, onOpenListing, onOpenBusine
 // avant de pouvoir valider — règle non négociable du document, appliquée
 // aussi côté data (stories.ts refuse sans l'un des deux).
 // ------------------------------------------------------------------
-function StoryComposer({ onClose, onCreated }: { onClose: () => void; onCreated: () => void }) {
+export function StoryComposer({ onClose, onCreated }: { onClose: () => void; onCreated: () => void }) {
   const [title, setTitle] = useState("");
   const [file, setFile] = useState<File | null>(null);
   const [preview, setPreview] = useState<string | null>(null);

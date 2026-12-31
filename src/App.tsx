@@ -1,5 +1,7 @@
-import { type FormEvent, type ReactNode, useEffect, useMemo, useRef, useState } from "react";
-import { AnimatePresence, motion, animate, useInView } from "framer-motion";
+import { type FormEvent, useEffect, useMemo, useRef, useState } from "react";
+import { Routes, Route, Navigate, NavLink, useLocation, useNavigate } from "react-router-dom";
+import { AnimatedCounter } from "./components/AnimatedCounter";
+import { AnimatePresence, motion } from "framer-motion";
 import type { LucideIcon } from "lucide-react";
 import {
   ArrowLeft,
@@ -7,13 +9,9 @@ import {
   BadgeCheck,
   BarChart3,
   Bell,
-  BookOpen,
   Bot,
   Briefcase,
   Check,
-  CheckCircle2,
-  ChevronDown,
-  CircleUserRound,
   Copy,
   Eye,
   EyeOff,
@@ -33,14 +31,11 @@ import {
   PackageCheck,
   Play,
   Plus,
-  Search,
   Send,
   Share2,
   Settings,
   ShieldCheck,
   ShoppingCart,
-  SlidersHorizontal,
-  Sprout,
   Star,
   Store,
   Trash2,
@@ -49,23 +44,24 @@ import {
   Users,
   WandSparkles,
   Wallet,
-  Smartphone,
+  TrendingUp,
   X,
 } from "lucide-react";
 import { askEconomiaAssistant, getOrCreateConversation, loadConversationMessages, saveConversationMessage, verifyListingDraft, extractSearchCriteria, type AiMessage, type ListingVerification } from "./lib/ai";
-import {
-  startConversationForListing,
-  fetchConversations,
-  fetchMessages,
-  sendMessageToConversation,
-  markConversationRead,
-  type ConversationSummary,
-  type MessageRow,
-} from "./lib/messages";
 import { resolveCityCoordinates, jitterFromId } from "./lib/geo";
 import LeafletMap from "./components/LeafletMap";
 import visionTechLogo from "./assets/visiontech-logo.jpg";
-import { StoriesBar } from "./components/Stories";
+import { ModalShell } from "./components/ModalShell";
+import { ManualPaymentModal } from "./components/ManualPaymentModal";
+import { HomePage } from "./pages/HomePage";
+import { OpportunitesPage } from "./pages/OpportunitesPage";
+import { SavoirFairePage } from "./pages/SavoirFairePage";
+import { PublierPage } from "./pages/PublierPage";
+import { MessagesPage } from "./pages/MessagesPage";
+import { ProfilPage } from "./pages/ProfilPage";
+import { OpportunityComposer } from "./components/OpportunityComposer";
+import { categories, allowedCategories, formatPrice, type Category, type Product, type Order } from "./lib/marketplace";
+import { type EducationalVideo, videoCategories, formatDuration, getDriveEmbedUrl } from "./components/EducationalVideos";
 import { type Story, fetchAdminStories, adminUpdateStoryStatus } from "./lib/stories";
 import {
   fetchNotifications,
@@ -76,33 +72,14 @@ import {
 import { supabase } from "./lib/supabase";
 import {
   createOrder,
-  fetchMyOrders,
-  createManualPayment,
-  claimManualPayment,
-  confirmManualPayment,
-  fetchManualPayments,
   fetchPlatformSettings,
   fetchAdminPayments,
   adminValidatePayment,
   adminRejectPayment,
   savePlatformSettings,
   manualPaymentStatusLabel,
-  type ManualPayment,
   type AdminManualPayment,
-  submitShipment,
-  revealDeliveryCode,
-  confirmDelivery,
-  openDispute,
-  escrowStatusLabel,
-  fetchWallet,
-  depositToWallet,
-  withdrawFromWallet,
-  walletTransactionLabel,
   fetchPublicProfile,
-  submitReview,
-  type DatabaseOrder,
-  type WalletState,
-  type WalletTransaction,
   type PublicProfile,
 } from "./lib/orders";
 import {
@@ -153,59 +130,8 @@ import {
   type DirectoryBusiness,
 } from "./lib/database";
 
-type Category = "Agriculture" | "Artisanat" | "Mode" | "Maison" | "Services";
-
-type Product = {
-  id: number;
-  title: string;
-  category: Category;
-  price: number;
-  unit?: string;
-  location: string;
-  seller: string;
-  sellerId?: string;
-  rating: number;
-  reviews: number;
-  image: string;
-  verified: boolean;
-  description: string;
-  availability: string;
-  status?: "Publié" | "En attente" | "Masqué";
-  uploadFile?: File;
-  databaseId?: string;
-  trustScore?: number;
-  badges?: string[];
-};
-
-type EducationalVideo = {
-  id: number;
-  title: string;
-  description: string;
-  category: "Entrepreneuriat" | "Marketing" | "Finance" | "Agriculture" | "Numérique" | "Opportunités";
-  level: "Débutant" | "Intermédiaire" | "Tous niveaux";
-  creator: string;
-  videoUrl: string;
-  thumbnailUrl?: string;
-  duration: number;
-  views: number;
-  publishedAt: string;
-  status: "Publié" | "En attente" | "Masqué";
-  uploadFile?: File;
-  databaseId?: string;
-};
-
 // Le type Notification local a été retiré : les notifications viennent désormais
 // systématiquement de la table Supabase notifications (voir NotificationRow, lib/notifications.ts).
-
-type Order = {
-  id: number;
-  productId: number;
-  title: string;
-  seller: string;
-  amount: number;
-  status: "Demande envoyée" | "Confirmée" | "Terminée";
-  date: string;
-};
 
 type Report = {
   id: number;
@@ -228,9 +154,6 @@ type AdminUser = {
 };
 
 type ToastState = { message: string; tone: "success" | "neutral" } | null;
-
-const heroImage =
-  "https://images.pexels.com/photos/38786760/pexels-photo-38786760.jpeg?auto=compress&cs=tinysrgb&fit=crop&h=1200&w=2000";
 
 const initialProducts: Product[] = [
   {
@@ -411,13 +334,6 @@ const initialEducationalVideos: EducationalVideo[] = [
   },
 ];
 
-const videoCategories = ["Toutes", "Entrepreneuriat", "Marketing", "Finance", "Agriculture", "Numérique", "Opportunités"] as const;
-
-const formatDuration = (seconds: number) => {
-  const safeSeconds = Number.isFinite(seconds) ? Math.max(0, Math.round(seconds)) : 0;
-  const minutes = Math.floor(safeSeconds / 60);
-  return `${minutes}:${String(safeSeconds % 60).padStart(2, "0")}`;
-};
 
 const initialReports: Report[] = [
   {
@@ -447,26 +363,6 @@ const initialAdminUsers: AdminUser[] = [
   { id: 4, name: "Les Jardins d'Édéa", role: "Producteur", location: "Kribi", verified: false, status: "Actif", listings: 2 },
   { id: 5, name: "Kamer Services", role: "Prestataire", location: "Buea", verified: false, status: "Suspendu", listings: 1 },
 ];
-
-const categories: { name: "Tous" | Category; description: string }[] = [
-  { name: "Tous", description: "Toutes les offres" },
-  { name: "Agriculture", description: "Du producteur au client" },
-  { name: "Artisanat", description: "Le savoir-faire local" },
-  { name: "Mode", description: "Des créations singulières" },
-  { name: "Maison", description: "Pour vos espaces" },
-  { name: "Services", description: "Des talents à proximité" },
-];
-
-const categoryIcons: Record<string, LucideIcon> = {
-  Agriculture: Sprout,
-  Artisanat: Store,
-  Mode: ShoppingCart,
-  Maison: Home,
-  Services: Briefcase,
-};
-
-const formatPrice = (value: number) =>
-  new Intl.NumberFormat("fr-FR").format(value) + " FCFA";
 
 function Logo({ light = false, compactOnMobile = false }: { light?: boolean; compactOnMobile?: boolean }) {
   return (
@@ -562,616 +458,6 @@ function NotificationsModal({ onClose, onChanged }: { onClose: () => void; onCha
 }
 
 // Porte-monnaie Ecocash : solde, dépôt et retrait simulés.
-function WalletPanel() {
-  const [wallet, setWallet] = useState<WalletState | null>(null);
-  const [transactions, setTransactions] = useState<WalletTransaction[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [mode, setMode] = useState<"deposit" | "withdraw" | null>(null);
-  const [amount, setAmount] = useState("");
-  const [busy, setBusy] = useState(false);
-  const [errorMessage, setErrorMessage] = useState("");
-
-  const refresh = () => {
-    setLoading(true);
-    fetchWallet()
-      .then((result) => {
-        if (result) { setWallet(result.wallet); setTransactions(result.transactions); }
-      })
-      .catch((error) => setErrorMessage(error instanceof Error ? error.message : "Erreur de chargement."))
-      .finally(() => setLoading(false));
-  };
-
-  useEffect(() => { refresh(); }, []);
-
-  if (!isSupabaseConfigured) return null;
-
-  const submit = async () => {
-    const value = Number(amount);
-    if (!value || value <= 0) { setErrorMessage("Entrez un montant valide."); return; }
-    setBusy(true);
-    setErrorMessage("");
-    try {
-      if (mode === "deposit") await depositToWallet(value);
-      else await withdrawFromWallet(value);
-      setAmount("");
-      setMode(null);
-      refresh();
-    } catch (error) {
-      setErrorMessage(error instanceof Error ? error.message : "Opération impossible.");
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  return (
-    <div className="mt-8">
-      <p className="text-xs font-black uppercase tracking-[0.14em] text-emerald-700">Porte-monnaie Ecocash</p>
-      <div className="mt-3 rounded-2xl bg-emerald-950 p-6 text-white">
-        <p className="text-[11px] font-bold uppercase tracking-[0.14em] text-lime-300">Solde disponible</p>
-        {loading ? (
-          <LoaderCircle size={20} className="mt-3 animate-spin text-white/60" />
-        ) : (
-          <p className="mt-2 font-display text-4xl font-semibold">{formatPrice(wallet?.balance ?? 0)}</p>
-        )}
-        <p className="mt-2 text-[11px] text-white/50">Simulation — aucun vrai virement Mobile Money pour l'instant.</p>
-        <div className="mt-5 flex gap-2">
-          <button onClick={() => { setMode("deposit"); setErrorMessage(""); }} className="flex-1 rounded-full bg-lime-300 px-4 py-2.5 text-xs font-black text-emerald-950">Déposer</button>
-          <button onClick={() => { setMode("withdraw"); setErrorMessage(""); }} className="flex-1 rounded-full border border-white/25 px-4 py-2.5 text-xs font-black text-white">Retirer</button>
-        </div>
-
-        {mode && (
-          <div className="mt-4 border-t border-white/15 pt-4">
-            <label className="block text-xs font-bold text-white/70">
-              Montant à {mode === "deposit" ? "déposer" : "retirer"} (XAF)
-              <input
-                type="number"
-                min={100}
-                value={amount}
-                onChange={(e) => setAmount(e.target.value)}
-                placeholder="Ex. 10000"
-                className="mt-2 w-full rounded-xl border border-white/20 bg-white/10 px-3 py-2.5 text-sm text-white outline-none placeholder:text-white/40 focus:border-lime-300"
-              />
-            </label>
-            {errorMessage && <p className="mt-2 text-xs font-bold text-rose-300">{errorMessage}</p>}
-            <div className="mt-3 flex gap-2">
-              <button disabled={busy} onClick={submit} className="flex items-center gap-2 rounded-full bg-lime-300 px-5 py-2.5 text-xs font-black text-emerald-950 disabled:opacity-50">
-                {busy && <LoaderCircle size={14} className="animate-spin" />} Confirmer
-              </button>
-              <button onClick={() => { setMode(null); setAmount(""); setErrorMessage(""); }} className="rounded-full px-5 py-2.5 text-xs font-bold text-white/60">Annuler</button>
-            </div>
-          </div>
-        )}
-      </div>
-
-      {transactions.length > 0 && (
-        <div className="mt-4 divide-y divide-stone-200 rounded-2xl border border-stone-200 bg-white">
-          {transactions.map((transaction) => (
-            <div key={transaction.id} className="flex items-center justify-between gap-3 px-4 py-3">
-              <div>
-                <p className="text-sm font-bold text-stone-800">{walletTransactionLabel[transaction.type]}</p>
-                <p className="text-[11px] text-stone-400">{new Date(transaction.createdAt).toLocaleString("fr-FR")}</p>
-              </div>
-              <p className={`text-sm font-black ${["deposit", "order_refund", "order_release"].includes(transaction.type) ? "text-emerald-700" : "text-rose-700"}`}>
-                {["deposit", "order_refund", "order_release"].includes(transaction.type) ? "+" : "-"}{formatPrice(transaction.amount)}
-              </p>
-            </div>
-          ))}
-        </div>
-      )}
-    </div>
-  );
-}
-
-// Un badge coloré selon le statut du séquestre (vert = ok, orange = en cours, rouge = litige).
-function EscrowBadge({ status }: { status: string }) {
-  const info = escrowStatusLabel[status] ?? { label: status, tone: "neutral" as const };
-  const toneClass = {
-    neutral: "bg-stone-100 text-stone-600",
-    warning: "bg-amber-100 text-amber-800",
-    success: "bg-emerald-100 text-emerald-800",
-    danger: "bg-rose-100 text-rose-800",
-  }[info.tone];
-  return <span className={`inline-flex w-fit items-center rounded-full px-3 py-1 text-[11px] font-black ${toneClass}`}>{info.label}</span>;
-}
-
-// Avancement de la simulation de livraison selon le statut réel du séquestre.
-// Ce n'est jamais un vrai suivi GPS : juste une position interpolée entre le point de
-// départ (annonce/vendeur) et la ville déclarée de l'acheteur, cohérente avec le statut.
-const DELIVERY_PROGRESS: Record<string, number> = {
-  escrowed: 0.08,
-  seller_processing: 0.15,
-  shipped: 0.3,
-  in_transit: 0.65,
-  delivery_pending_confirmation: 0.9,
-  delivered: 1,
-  protection_period: 1,
-  release_pending: 1,
-  released: 1,
-};
-
-// Carte de suivi (simulation visuelle) : n'apparaît que si les deux villes utilisées
-// (départ et destination) sont réellement reconnues — jamais de position inventée.
-function DeliveryTrackingMap({ order }: { order: DatabaseOrder }) {
-  const progress = DELIVERY_PROGRESS[order.escrowStatus];
-  if (progress === undefined) return null;
-
-  const origin = resolveCityCoordinates(order.listingCity || order.sellerCity);
-  const destination = resolveCityCoordinates(order.buyerCity);
-  if (!origin || !destination) return null;
-
-  return (
-    <div className="mt-3 overflow-hidden rounded-2xl border border-stone-200">
-      <LeafletMap
-        height={180}
-        path={{
-          from: origin,
-          to: destination,
-          progress,
-          color: "#08735b",
-          fromLabel: order.listingCity || order.sellerCity || "Départ",
-          toLabel: order.buyerCity || "Destination",
-        }}
-      />
-      <p className="bg-stone-50 px-3 py-1.5 text-[10px] font-semibold text-stone-400">
-        Simulation visuelle du trajet — pas un suivi GPS en temps réel.
-      </p>
-    </div>
-  );
-}
-
-// Panneau des VRAIES commandes (Supabase), avec les actions séquestre :
-// expédition (vendeur), confirmation par code (acheteur), ouverture de litige (les deux).
-function RealOrdersPanel({ role, onCountChange }: { role: "buyer" | "seller"; onCountChange?: (count: number) => void }) {
-  const [orders, setOrders] = useState<DatabaseOrder[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [busyOrderId, setBusyOrderId] = useState<string | null>(null);
-  const [openForm, setOpenForm] = useState<{ orderId: string; kind: "shipment" | "confirm" | "dispute" | "review" } | null>(null);
-  const [errorMessage, setErrorMessage] = useState("");
-  const [shipmentDraft, setShipmentDraft] = useState({ carrier: "", trackingNumber: "", agency: "" });
-  const [deliveryCodeDraft, setDeliveryCodeDraft] = useState("");
-  const [disputeDraft, setDisputeDraft] = useState({ reason: "", description: "" });
-  const [revealedCode, setRevealedCode] = useState<{ orderId: string; code: string } | null>(null);
-  const [reviewDraft, setReviewDraft] = useState({ rating: 5, comment: "" });
-  const [payments, setPayments] = useState<Map<string, ManualPayment>>(new Map());
-  const [paymentModal, setPaymentModal] = useState<{ orderId: string; payment: ManualPayment | null } | null>(null);
-
-  const refresh = () => {
-    setLoading(true);
-    fetchMyOrders(role)
-      .then(async (result) => {
-        setOrders(result);
-        onCountChange?.(result.length);
-        const map = await fetchManualPayments(result.map((order) => order.id)).catch(() => new Map<string, ManualPayment>());
-        setPayments(map);
-      })
-      .catch((error) => setErrorMessage(error instanceof Error ? error.message : "Erreur de chargement."))
-      .finally(() => setLoading(false));
-  };
-
-  useEffect(() => {
-    if (!isSupabaseConfigured) { setLoading(false); return; }
-    refresh();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [role]);
-
-  if (!isSupabaseConfigured) return null;
-  if (loading) return <div className="py-10 text-center text-sm text-stone-400"><LoaderCircle size={18} className="mx-auto animate-spin" /></div>;
-  if (!orders.length) return null;
-
-  const runAction = async (orderId: string, action: () => Promise<unknown>) => {
-    setBusyOrderId(orderId);
-    setErrorMessage("");
-    try {
-      await action();
-      refresh();
-      setOpenForm(null);
-      setDeliveryCodeDraft("");
-      setDisputeDraft({ reason: "", description: "" });
-    } catch (error) {
-      setErrorMessage(error instanceof Error ? error.message : "Une erreur est survenue.");
-    } finally {
-      setBusyOrderId(null);
-    }
-  };
-
-  return (
-    <div className="mt-8">
-      <p className="text-xs font-black uppercase tracking-[0.14em] text-emerald-700">
-        {role === "buyer" ? "Mes commandes (paiement sécurisé)" : "Mes ventes (paiement sécurisé)"}
-      </p>
-      {errorMessage && <p className="mt-2 rounded-xl bg-rose-50 px-3 py-2 text-xs font-bold text-rose-700">{errorMessage}</p>}
-      <div className="mt-3 space-y-3">
-        {orders.map((order) => {
-          const busy = busyOrderId === order.id;
-          return (
-            <div key={order.id} className="rounded-2xl border border-stone-200 bg-white p-4">
-              <div className="flex flex-wrap items-start justify-between gap-2">
-                <div>
-                  <p className="font-bold text-stone-900">{order.listingTitle}</p>
-                  <p className="mt-0.5 text-xs text-stone-500">
-                    {order.orderNumber} · {role === "buyer" ? "Vendeur" : "Acheteur"} : {order.otherPartyName}
-                  </p>
-                </div>
-                <div className="text-right">
-                  <p className="text-sm font-black text-emerald-950">{formatPrice(order.totalAmount)}</p>
-                  <EscrowBadge status={order.escrowStatus} />
-                </div>
-              </div>
-
-              {order.protectionPeriodEndsAt && order.escrowStatus === "protection_period" && (
-                <p className="mt-2 text-[11px] font-semibold text-emerald-700">
-                  Protection jusqu'au {new Date(order.protectionPeriodEndsAt).toLocaleString("fr-FR")}
-                </p>
-              )}
-
-              <DeliveryTrackingMap order={order} />
-
-              {(() => {
-                const payment = payments.get(order.id);
-                return (
-                  <div className="mt-3 flex flex-wrap items-center gap-2">
-                    {payment && (
-                      <span className="flex items-center gap-1.5 rounded-full border border-stone-200 bg-stone-50 px-3 py-2 font-mono text-[10px] font-black tracking-wider text-stone-500">
-                        <Smartphone size={12} /> {payment.reference}
-                      </span>
-                    )}
-                    {role === "buyer" && !payment && (
-                      <button onClick={() => setPaymentModal({ orderId: order.id, payment: null })} className="flex items-center gap-1.5 rounded-full bg-amber-400 px-4 py-2 text-[11px] font-black text-emerald-950">
-                        <Smartphone size={12} /> Payer par Mobile Money
-                      </button>
-                    )}
-                    {role === "buyer" && payment && (payment.status === "awaiting_payment" || payment.status === "rejected") && (
-                      <button onClick={() => setPaymentModal({ orderId: order.id, payment })} className="flex items-center gap-1.5 rounded-full bg-amber-400 px-4 py-2 text-[11px] font-black text-emerald-950">
-                        <Smartphone size={12} /> {payment.status === "rejected" ? "Paiement rejeté — réessayer" : "Finaliser le paiement MoMo"}
-                      </button>
-                    )}
-                    {role === "buyer" && payment?.status === "claimed_paid" && (
-                      <span className="flex items-center gap-1.5 rounded-full border border-sky-200 bg-sky-50 px-4 py-2 text-[11px] font-black text-sky-800">
-                        <LoaderCircle size={12} className="animate-spin" /> Paiement déclaré — en attente du vendeur
-                      </span>
-                    )}
-                    {role === "seller" && payment?.status === "claimed_paid" && (
-                      <button disabled={busy} onClick={() => runAction(order.id, () => confirmManualPayment(payment.id))} className="flex items-center gap-1.5 rounded-full bg-emerald-950 px-4 py-2 text-[11px] font-black text-white disabled:opacity-50">
-                        {busy ? <LoaderCircle size={12} className="animate-spin" /> : <Check size={12} />} J'ai reçu le paiement MoMo
-                      </button>
-                    )}
-                    {role === "seller" && payment?.status === "awaiting_payment" && (
-                      <span className="flex items-center gap-1.5 rounded-full border border-amber-200 bg-amber-50 px-4 py-2 text-[11px] font-black text-amber-800">
-                        En attente de paiement acheteur
-                      </span>
-                    )}
-                    {payment?.status === "seller_confirmed" && (
-                      <span className="flex items-center gap-1.5 rounded-full border border-emerald-200 bg-emerald-50 px-4 py-2 text-[11px] font-black text-emerald-800">
-                        <CheckCircle2 size={12} /> Paiement confirmé
-                      </span>
-                    )}
-                  </div>
-                );
-              })()}
-
-              <div className="mt-3 flex flex-wrap gap-2">
-                {/* VENDEUR : ajouter les infos d'expédition */}
-                {role === "seller" && order.escrowStatus === "escrowed" && (
-                  <button
-                    onClick={() => setOpenForm({ orderId: order.id, kind: "shipment" })}
-                    className="rounded-full bg-emerald-950 px-4 py-2 text-xs font-black text-white"
-                  >
-                    Ajouter les infos d'expédition
-                  </button>
-                )}
-
-                {/* ACHETEUR : voir le code de réception */}
-                {role === "buyer" && order.escrowStatus === "shipped" && (
-                  <button
-                    disabled={busy}
-                    onClick={() => runAction(order.id, () => revealDeliveryCode(order.id).then((res) => setRevealedCode({ orderId: order.id, code: res.code })))}
-                    className="rounded-full border border-emerald-700 px-4 py-2 text-xs font-black text-emerald-800 disabled:opacity-50"
-                  >
-                    Voir mon code de réception
-                  </button>
-                )}
-                {revealedCode?.orderId === order.id && (
-                  <span className="rounded-full bg-lime-100 px-4 py-2 text-xs font-black text-emerald-900">Code : {revealedCode.code}</span>
-                )}
-
-                {/* ACHETEUR : confirmer la réception */}
-                {role === "buyer" && order.escrowStatus === "shipped" && (
-                  <button
-                    onClick={() => setOpenForm({ orderId: order.id, kind: "confirm" })}
-                    className="rounded-full bg-emerald-950 px-4 py-2 text-xs font-black text-white"
-                  >
-                    Confirmer la réception
-                  </button>
-                )}
-
-                {/* LES DEUX : ouvrir un litige pendant la fenêtre valide */}
-                {["shipped", "protection_period"].includes(order.escrowStatus) && (
-                  <button
-                    onClick={() => setOpenForm({ orderId: order.id, kind: "dispute" })}
-                    className="rounded-full border border-rose-300 px-4 py-2 text-xs font-black text-rose-700"
-                  >
-                    Ouvrir un litige
-                  </button>
-                )}
-
-                {/* ACHETEUR : laisser un avis une fois la commande terminée */}
-                {role === "buyer" && order.status === "completed" && !order.hasReview && (
-                  <button
-                    onClick={() => setOpenForm({ orderId: order.id, kind: "review" })}
-                    className="flex items-center gap-1.5 rounded-full border border-amber-300 px-4 py-2 text-xs font-black text-amber-700"
-                  >
-                    <Star size={13} /> Laisser un avis
-                  </button>
-                )}
-                {role === "buyer" && order.hasReview && (
-                  <span className="flex items-center gap-1.5 rounded-full bg-amber-50 px-4 py-2 text-xs font-black text-amber-700">
-                    <Star size={13} fill="currentColor" /> Avis envoyé
-                  </span>
-                )}
-              </div>
-
-              {/* Formulaire expédition */}
-              {openForm?.orderId === order.id && openForm.kind === "shipment" && (
-                <div className="mt-4 space-y-2 border-t border-stone-200 pt-4">
-                  <input value={shipmentDraft.carrier} onChange={(e) => setShipmentDraft((d) => ({ ...d, carrier: e.target.value }))} placeholder="Transporteur" className="w-full rounded-xl border border-stone-200 px-3 py-2 text-sm outline-none focus:border-emerald-700" />
-                  <input value={shipmentDraft.trackingNumber} onChange={(e) => setShipmentDraft((d) => ({ ...d, trackingNumber: e.target.value }))} placeholder="Numéro de suivi" className="w-full rounded-xl border border-stone-200 px-3 py-2 text-sm outline-none focus:border-emerald-700" />
-                  <input value={shipmentDraft.agency} onChange={(e) => setShipmentDraft((d) => ({ ...d, agency: e.target.value }))} placeholder="Agence / point d'expédition" className="w-full rounded-xl border border-stone-200 px-3 py-2 text-sm outline-none focus:border-emerald-700" />
-                  <div className="flex gap-2">
-                    <button
-                      disabled={busy}
-                      onClick={() => runAction(order.id, () => submitShipment(order.id, shipmentDraft))}
-                      className="flex items-center gap-2 rounded-full bg-emerald-950 px-4 py-2 text-xs font-black text-white disabled:opacity-50"
-                    >
-                      {busy && <LoaderCircle size={14} className="animate-spin" />} Confirmer l'expédition
-                    </button>
-                    <button onClick={() => setOpenForm(null)} className="rounded-full px-4 py-2 text-xs font-bold text-stone-500">Annuler</button>
-                  </div>
-                </div>
-              )}
-
-              {/* Formulaire confirmation de réception */}
-              {openForm?.orderId === order.id && openForm.kind === "confirm" && (
-                <div className="mt-4 space-y-2 border-t border-stone-200 pt-4">
-                  <input value={deliveryCodeDraft} onChange={(e) => setDeliveryCodeDraft(e.target.value)} placeholder="Code de réception (6 chiffres)" className="w-full rounded-xl border border-stone-200 px-3 py-2 text-sm outline-none focus:border-emerald-700" />
-                  <div className="flex gap-2">
-                    <button
-                      disabled={busy || deliveryCodeDraft.length < 4}
-                      onClick={() => runAction(order.id, () => confirmDelivery(order.id, deliveryCodeDraft))}
-                      className="flex items-center gap-2 rounded-full bg-emerald-950 px-4 py-2 text-xs font-black text-white disabled:opacity-50"
-                    >
-                      {busy && <LoaderCircle size={14} className="animate-spin" />} Confirmer
-                    </button>
-                    <button onClick={() => setOpenForm(null)} className="rounded-full px-4 py-2 text-xs font-bold text-stone-500">Annuler</button>
-                  </div>
-                </div>
-              )}
-
-              {/* Formulaire litige */}
-              {openForm?.orderId === order.id && openForm.kind === "dispute" && (
-                <div className="mt-4 space-y-2 border-t border-stone-200 pt-4">
-                  <input value={disputeDraft.reason} onChange={(e) => setDisputeDraft((d) => ({ ...d, reason: e.target.value }))} placeholder="Motif (ex: produit différent)" className="w-full rounded-xl border border-stone-200 px-3 py-2 text-sm outline-none focus:border-emerald-700" />
-                  <textarea value={disputeDraft.description} onChange={(e) => setDisputeDraft((d) => ({ ...d, description: e.target.value }))} placeholder="Décrivez précisément le problème" rows={3} className="w-full resize-none rounded-xl border border-stone-200 px-3 py-2 text-sm outline-none focus:border-emerald-700" />
-                  <div className="flex gap-2">
-                    <button
-                      disabled={busy || disputeDraft.reason.length < 3}
-                      onClick={() => runAction(order.id, () => openDispute(order.id, disputeDraft.reason, disputeDraft.description))}
-                      className="flex items-center gap-2 rounded-full bg-rose-700 px-4 py-2 text-xs font-black text-white disabled:opacity-50"
-                    >
-                      {busy && <LoaderCircle size={14} className="animate-spin" />} Ouvrir le litige
-                    </button>
-                    <button onClick={() => setOpenForm(null)} className="rounded-full px-4 py-2 text-xs font-bold text-stone-500">Annuler</button>
-                  </div>
-                </div>
-              )}
-
-              {/* Formulaire d'avis */}
-              {openForm?.orderId === order.id && openForm.kind === "review" && (
-                <div className="mt-4 space-y-3 border-t border-stone-200 pt-4">
-                  <div className="flex items-center gap-1">
-                    {[1, 2, 3, 4, 5].map((value) => (
-                      <button key={value} type="button" onClick={() => setReviewDraft((d) => ({ ...d, rating: value }))} aria-label={`${value} étoile(s)`}>
-                        <Star size={22} fill={value <= reviewDraft.rating ? "currentColor" : "none"} className={value <= reviewDraft.rating ? "text-amber-500" : "text-stone-300"} />
-                      </button>
-                    ))}
-                  </div>
-                  <textarea
-                    value={reviewDraft.comment}
-                    onChange={(e) => setReviewDraft((d) => ({ ...d, comment: e.target.value }))}
-                    placeholder="Décrivez votre expérience avec ce vendeur (facultatif)"
-                    rows={3}
-                    className="w-full resize-none rounded-xl border border-stone-200 px-3 py-2 text-sm outline-none focus:border-emerald-700"
-                  />
-                  <div className="flex gap-2">
-                    <button
-                      disabled={busy}
-                      onClick={() => runAction(order.id, () => submitReview({ orderId: order.id, sellerId: order.sellerId, listingId: order.listingId, rating: reviewDraft.rating, comment: reviewDraft.comment }).then(() => setReviewDraft({ rating: 5, comment: "" })))}
-                      className="flex items-center gap-2 rounded-full bg-emerald-950 px-4 py-2 text-xs font-black text-white disabled:opacity-50"
-                    >
-                      {busy && <LoaderCircle size={14} className="animate-spin" />} Envoyer l'avis
-                    </button>
-                    <button onClick={() => setOpenForm(null)} className="rounded-full px-4 py-2 text-xs font-bold text-stone-500">Annuler</button>
-                  </div>
-                </div>
-              )}
-            </div>
-          );
-        })}
-      </div>
-      {paymentModal && (
-        <ManualPaymentModal
-          orderId={paymentModal.orderId}
-          initialPayment={paymentModal.payment}
-          onClose={() => setPaymentModal(null)}
-          onChanged={() => { setPaymentModal(null); refresh(); }}
-        />
-      )}
-    </div>
-  );
-}
-
-// Paiement Mobile Money semi-manuel (pré-financement) : affichage des consignes,
-// déclaration de paiement par l'acheteur. AUCUN argent ne transite par Économia —
-// le vendeur vérifie son compte MoMo et confirme lui-même la réception.
-function ManualPaymentModal({
-  orderId,
-  initialPayment,
-  onClose,
-  onChanged,
-}: {
-  orderId: string;
-  initialPayment: ManualPayment | null;
-  onClose: () => void;
-  onChanged: () => void;
-}) {
-  const [payment, setPayment] = useState<ManualPayment | null>(initialPayment);
-  const [settings, setSettings] = useState<Record<string, string>>({});
-  const [loading, setLoading] = useState(false);
-  const [busy, setBusy] = useState(false);
-  const [errorMessage, setErrorMessage] = useState("");
-  const [copied, setCopied] = useState(false);
-  const [claimDraft, setClaimDraft] = useState({ senderName: "", senderPhone: "", note: "" });
-
-  useEffect(() => {
-    let cancelled = false;
-    setLoading(true);
-    fetchPlatformSettings()
-      .then((result) => { if (!cancelled) setSettings(result); })
-      .catch(() => undefined)
-      .finally(() => { if (!cancelled) setLoading(false); });
-    return () => { cancelled = true; };
-  }, []);
-
-  const createPayment = async (method: ManualPayment["method"]) => {
-    setBusy(true);
-    setErrorMessage("");
-    try {
-      const created = await createManualPayment({ orderId, method });
-      setPayment(created);
-      onChanged();
-    } catch (error) {
-      setErrorMessage(error instanceof Error ? error.message : "Création du paiement impossible.");
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  const submitClaim = async () => {
-    if (!payment) return;
-    setBusy(true);
-    setErrorMessage("");
-    try {
-      await claimManualPayment(payment.id, claimDraft);
-      setPayment({ ...payment, status: "claimed_paid", senderName: claimDraft.senderName || null, senderPhone: claimDraft.senderPhone || null });
-      onChanged();
-    } catch (error) {
-      setErrorMessage(error instanceof Error ? error.message : "Déclaration impossible.");
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  const copyReference = async () => {
-    if (!payment) return;
-    try {
-      await navigator.clipboard.writeText(payment.reference);
-      setCopied(true);
-      window.setTimeout(() => setCopied(false), 1800);
-    } catch {
-      setCopied(false);
-    }
-  };
-
-  const momoNumber = payment?.method === "orange_money" ? settings.momo_orange_number : settings.momo_mtn_number;
-  const momoLabel = payment?.method === "orange_money" ? "Orange Money" : "MTN Mobile Money";
-
-  return (
-    <ModalShell onClose={onClose} label="Paiement Mobile Money">
-      <div className="p-6 pt-12 sm:p-8">
-        <p className="text-xs font-black uppercase tracking-[0.18em] text-emerald-700">Paiement sécurisé</p>
-        <h2 className="mt-2 font-display text-2xl font-semibold text-emerald-950">Réglez par Mobile Money</h2>
-        <p className="mt-1 text-xs leading-5 text-stone-500">Économia n'encaisse pas l'argent : vous payez le vendeur directement sur son compte MoMo, avec une référence unique pour tracer le paiement.</p>
-
-        {errorMessage && <p className="mt-3 rounded-xl bg-rose-50 px-3 py-2 text-xs font-bold text-rose-700">{errorMessage}</p>}
-
-        {/* ÉTAPE 1 — choix du moyen de paiement */}
-        {!payment && (
-          <div className="mt-6 grid gap-3 sm:grid-cols-2">
-            {([
-              { method: "mtn_momo" as const, label: "MTN Mobile Money", number: settings.momo_mtn_number },
-              { method: "orange_money" as const, label: "Orange Money", number: settings.momo_orange_number },
-            ]).map((option) => (
-              <button
-                key={option.method}
-                disabled={busy || loading}
-                onClick={() => void createPayment(option.method)}
-                className="rounded-2xl border border-stone-200 bg-white p-5 text-left transition hover:border-emerald-400 hover:shadow-md disabled:opacity-50"
-              >
-                <Smartphone size={22} className="text-emerald-800" />
-                <p className="mt-3 font-black text-stone-900">{option.label}</p>
-                <p className="mt-1 text-xs font-semibold text-stone-500">{option.number || "Numéro en cours de configuration par l'administration"}</p>
-              </button>
-            ))}
-          </div>
-        )}
-
-        {/* ÉTAPE 2 — instructions + déclaration */}
-        {payment && (payment.status === "awaiting_payment" || payment.status === "rejected") && (
-          <div className="mt-6">
-            {payment.status === "rejected" && payment.rejectedReason && (
-              <p className="mb-3 rounded-xl bg-rose-50 px-3 py-2 text-xs font-bold text-rose-700">Paiement rejeté : {payment.rejectedReason}. Vous pouvez à nouveau déclarer le règlement.</p>
-            )}
-            <div className="rounded-2xl border border-emerald-200 bg-emerald-50 p-5">
-              <p className="text-[10px] font-black uppercase tracking-[0.16em] text-emerald-700">Référence à indiquer (motif)</p>
-              <div className="mt-2 flex flex-wrap items-center gap-3">
-                <span className="font-mono text-2xl font-black tracking-widest text-emerald-950">{payment.reference}</span>
-                <button onClick={() => void copyReference()} className="flex items-center gap-1.5 rounded-full border border-emerald-300 bg-white px-3 py-1.5 text-[11px] font-black text-emerald-800">
-                  {copied ? <Check size={12} /> : <Copy size={12} />} {copied ? "Copiée !" : "Copier"}
-                </button>
-              </div>
-              <div className="mt-4 space-y-1.5 text-sm text-emerald-950">
-                <p><span className="font-bold">Montant exact :</span> {formatPrice(payment.amount)}</p>
-                <p><span className="font-bold">Vers :</span> {momoLabel} · {momoNumber || "numéro en cours de configuration"}</p>
-                {settings.momo_payment_name && <p><span className="font-bold">Au nom de :</span> {settings.momo_payment_name}</p>}
-              </div>
-              {settings.momo_instructions && <p className="mt-3 border-t border-emerald-200 pt-3 text-xs leading-5 text-emerald-900">{settings.momo_instructions}</p>}
-            </div>
-
-            <p className="mt-5 text-xs font-black uppercase tracking-[0.16em] text-stone-500">Une fois le MoMo envoyé</p>
-            <div className="mt-2 grid gap-3 sm:grid-cols-2">
-              <input value={claimDraft.senderName} onChange={(e) => setClaimDraft((d) => ({ ...d, senderName: e.target.value }))} placeholder="Nom utilisé sur le compte MoMo" className="rounded-xl border border-stone-200 px-4 py-3 text-sm outline-none focus:border-emerald-700" />
-              <input value={claimDraft.senderPhone} onChange={(e) => setClaimDraft((d) => ({ ...d, senderPhone: e.target.value }))} placeholder="Numéro MoMo utilisé" className="rounded-xl border border-stone-200 px-4 py-3 text-sm outline-none focus:border-emerald-700" />
-            </div>
-            <input value={claimDraft.note} onChange={(e) => setClaimDraft((d) => ({ ...d, note: e.target.value }))} placeholder="Note pour le vendeur (facultatif)" className="mt-3 w-full rounded-xl border border-stone-200 px-4 py-3 text-sm outline-none focus:border-emerald-700" />
-            <button disabled={busy} onClick={() => void submitClaim()} className="mt-4 flex min-h-12 w-full items-center justify-center gap-2 rounded-xl bg-emerald-950 px-5 text-sm font-black text-white disabled:opacity-50">
-              {busy && <LoaderCircle size={16} className="animate-spin" />} J'ai payé — déclarer le paiement
-            </button>
-          </div>
-        )}
-
-        {/* ÉTAPE 3 — en attente du vendeur */}
-        {payment && payment.status === "claimed_paid" && (
-          <div className="mt-6 rounded-2xl border border-amber-200 bg-amber-50 p-5 text-center">
-            <LoaderCircle size={22} className="mx-auto animate-spin text-amber-600" />
-            <p className="mt-3 font-black text-amber-900">Paiement déclaré — en attente du vendeur</p>
-            <p className="mt-1 text-xs leading-5 text-amber-800">Référence {payment.reference}. Le vendeur doit confirmer la réception sur son compte {momoLabel}. Vous recevrez une notification dès confirmation — puis vous pourrez laisser un avis.</p>
-          </div>
-        )}
-
-        {/* ÉTAPE 4 — confirmé */}
-        {payment && payment.status === "seller_confirmed" && (
-          <div className="mt-6 rounded-2xl border border-emerald-200 bg-emerald-50 p-5 text-center">
-            <CheckCircle2 size={26} className="mx-auto text-emerald-700" />
-            <p className="mt-3 font-black text-emerald-900">Paiement confirmé</p>
-            <p className="mt-1 text-xs leading-5 text-emerald-800">Référence {payment.reference}. La commande est terminée — merci de votre confiance !</p>
-          </div>
-        )}
-      </div>
-    </ModalShell>
-  );
-}
-
-// Supervision admin des paiements MoMo semi-manuels : réglages des numéros marchands
-// + liste des déclarations avec validation / rejet motivé.
 function AdminPaymentsPanel() {
   const [payments, setPayments] = useState<AdminManualPayment[]>([]);
   const [settings, setSettings] = useState<Record<string, string>>({});
@@ -1339,6 +625,14 @@ function AdminPaymentsPanel() {
 
 // Une jauge de confiance visuelle — plus rassurante qu'un chiffre brut pour
 // un visiteur non technique. Jamais le détail des litiges (décision actée).
+function TrustBadge({ label }: { label: string }) {
+  return (
+    <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2.5 py-1 text-[10px] font-black uppercase tracking-wide text-emerald-800 ring-1 ring-inset ring-emerald-200">
+      <BadgeCheck size={11} /> {label}
+    </span>
+  );
+}
+
 function TrustScoreGauge({ score }: { score: number }) {
   const clamped = Math.max(0, Math.min(100, score));
   const tone = clamped >= 75 ? { bar: "bg-emerald-500", label: "Confiance élevée" }
@@ -1360,14 +654,6 @@ function TrustScoreGauge({ score }: { score: number }) {
 
 // Badge de confiance calculé côté base (seller_badges). Libellé court,
 // ton sobre : on récompense la constance, pas le marketing.
-function TrustBadge({ label }: { label: string }) {
-  return (
-    <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2.5 py-1 text-[10px] font-black uppercase tracking-wide text-emerald-800 ring-1 ring-inset ring-emerald-200">
-      <BadgeCheck size={11} /> {label}
-    </span>
-  );
-}
-
 // Le profil public d'un acteur : consultable par n'importe quel autre
 // utilisateur en cliquant sur son nom (façon Facebook).
 // Publications d'une entreprise, visibles publiquement sur son profil.
@@ -1650,193 +936,6 @@ function PublicProfileModal({
           </div>
         </div>
       )}
-    </ModalShell>
-  );
-}
-
-function ProfileModal({
-  userName,
-  userVerified,
-  verificationStatus,
-  orders,
-  products,
-  onClose,
-  onPublish,
-  onRequestVerification,
-  onLogout,
-}: {
-  userName: string;
-  userVerified: boolean;
-  verificationStatus?: "pending" | "approved" | "rejected";
-  orders: Order[];
-  products: Product[];
-  onClose: () => void;
-  onPublish: () => void;
-  onRequestVerification: (note: string) => Promise<void> | void;
-  onLogout: () => Promise<void> | void;
-}) {
-  const [tab, setTab] = useState<"activity" | "orders" | "offers">("activity");
-  const [verificationOpen, setVerificationOpen] = useState(false);
-  const [verificationNote, setVerificationNote] = useState("");
-  const [verificationLoading, setVerificationLoading] = useState(false);
-  const [verificationError, setVerificationError] = useState("");
-  const [buyerOrdersCount, setBuyerOrdersCount] = useState(0);
-  const [sellerOrdersCount, setSellerOrdersCount] = useState(0);
-  const realOrdersCount = buyerOrdersCount + sellerOrdersCount;
-  const ownProducts = products.filter((product) => product.seller === "Votre boutique");
-  const profileStats: { label: string; value: string | number; icon: LucideIcon }[] = [
-    { label: "Offres publiées", value: ownProducts.length, icon: Store },
-    { label: "Demandes en cours", value: orders.filter((order) => order.status !== "Terminée").length, icon: ShoppingCart },
-    { label: "Visibilité du profil", value: "Bonne", icon: Eye },
-  ];
-
-  return (
-    <ModalShell onClose={onClose} label="Mon espace Économia" wide>
-      <div className="min-h-0 p-5 pb-[max(1.25rem,env(safe-area-inset-bottom))] pt-9 min-[380px]:p-6 min-[380px]:pt-10 sm:min-h-[600px] sm:p-10">
-        <div className="flex flex-col gap-5 pr-10 sm:flex-row sm:items-center">
-          <span className="grid h-20 w-20 shrink-0 place-items-center rounded-full bg-emerald-950 font-display text-2xl text-lime-300">
-            {userName.slice(0, 2).toUpperCase()}
-          </span>
-          <div className="min-w-0 flex-1">
-            <p className="text-xs font-black uppercase tracking-[0.18em] text-emerald-700">Espace membre</p>
-            <h2 className="mt-1 truncate font-display text-3xl font-semibold text-emerald-950">{userName}</h2>
-            <p className="mt-1 flex items-center gap-1.5 text-sm text-stone-500">
-              Profil entrepreneur · Douala
-              {userVerified && <ShieldCheck size={16} className="text-emerald-700" />}
-            </p>
-          </div>
-          <button className="flex w-fit items-center gap-2 rounded-full border border-stone-200 px-4 py-2.5 text-xs font-bold text-stone-600">
-            <Settings size={15} /> Modifier
-          </button>
-        </div>
-
-        <div className={`mt-6 rounded-2xl border p-5 ${userVerified ? "border-emerald-200 bg-emerald-50" : verificationStatus === "pending" ? "border-amber-200 bg-amber-50" : "border-stone-200 bg-white"}`}>
-          <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
-            <div className="flex items-start gap-3">
-              <span className={`grid h-11 w-11 shrink-0 place-items-center rounded-full ${userVerified ? "bg-emerald-700 text-white" : "bg-stone-100 text-stone-500"}`}><ShieldCheck size={19} /></span>
-              <div>
-                <p className="text-sm font-black text-stone-900">{userVerified ? "Profil professionnel certifié" : verificationStatus === "pending" ? "Certification en cours d'examen" : "Renforcez la confiance de vos clients"}</p>
-                <p className="mt-1 text-xs leading-5 text-stone-500">{userVerified ? "Votre badge indique que votre identité professionnelle a été vérifiée." : verificationStatus === "pending" ? "Un administrateur étudie votre demande. Vous recevrez une notification." : "Envoyez une demande. Seul un administrateur peut accorder le badge certifié."}</p>
-              </div>
-            </div>
-            {!userVerified && verificationStatus !== "pending" && <button onClick={() => setVerificationOpen((current) => !current)} className="shrink-0 rounded-full bg-emerald-950 px-5 py-3 text-xs font-black text-white">Demander le badge</button>}
-          </div>
-          {verificationOpen && !userVerified && verificationStatus !== "pending" && (
-            <form
-              onSubmit={async (event) => {
-                event.preventDefault();
-                setVerificationLoading(true);
-                setVerificationError("");
-                try {
-                  await onRequestVerification(verificationNote);
-                  setVerificationOpen(false);
-                } catch (error) {
-                  setVerificationError(error instanceof Error ? error.message : "Demande impossible.");
-                } finally {
-                  setVerificationLoading(false);
-                }
-              }}
-              className="mt-5 border-t border-stone-200 pt-4"
-            >
-              <label className="block text-xs font-bold text-stone-600">Présentez votre activité et les éléments qui permettent de la vérifier<textarea value={verificationNote} onChange={(event) => setVerificationNote(event.target.value)} required minLength={10} rows={3} placeholder="Nom de l'activité, localisation, existence légale ou présence physique..." className="mt-2 w-full resize-none rounded-xl border border-stone-200 bg-white px-4 py-3 text-sm font-normal outline-none focus:border-emerald-700" /></label>
-              {verificationError && <p className="mt-2 text-xs font-bold text-rose-700">{verificationError}</p>}
-              <button disabled={verificationLoading} className="mt-3 flex min-h-11 items-center gap-2 rounded-xl bg-emerald-950 px-5 text-xs font-black text-white disabled:opacity-50">{verificationLoading && <LoaderCircle size={15} className="animate-spin" />} Envoyer la demande</button>
-            </form>
-          )}
-        </div>
-
-        <div className="no-scrollbar mt-8 flex gap-5 overflow-x-auto border-b border-stone-200 sm:gap-6">
-          {([
-            ["activity", "Aperçu"],
-            ["orders", `Commandes (${orders.length + realOrdersCount})`],
-            ["offers", `Mes offres (${ownProducts.length})`],
-          ] as const).map(([value, label]) => (
-            <button
-              key={value}
-              onClick={() => setTab(value)}
-              className={`relative shrink-0 pb-3 text-sm font-bold ${tab === value ? "text-emerald-900" : "text-stone-400"}`}
-            >
-              {label}
-              {tab === value && <motion.span layoutId="profile-tab" className="absolute inset-x-0 -bottom-px h-0.5 bg-emerald-800" />}
-            </button>
-          ))}
-        </div>
-
-        {tab === "activity" && (
-          <div className="mt-7">
-            <WalletPanel />
-          <div className="mt-8 grid gap-4 sm:grid-cols-3">
-            {profileStats.map(({ label, value, icon: Icon }) => (
-              <div key={label} className="rounded-2xl bg-white p-5 shadow-sm">
-                <Icon size={19} className="text-emerald-700" />
-                <p className="mt-6 text-2xl font-black text-emerald-950">{String(value)}</p>
-                <p className="mt-1 text-xs font-semibold text-stone-500">{label}</p>
-              </div>
-            ))}
-            <div className="sm:col-span-3 rounded-2xl bg-emerald-950 p-6 text-white">
-              <p className="text-xs font-bold uppercase tracking-[0.16em] text-lime-300">Prochaine étape recommandée</p>
-              <div className="mt-3 flex flex-col justify-between gap-5 sm:flex-row sm:items-center">
-                <p className="max-w-xl font-display text-2xl font-semibold">Publiez votre première offre pour être découvert par de nouveaux clients.</p>
-                <button onClick={onPublish} className="shrink-0 rounded-full bg-lime-300 px-5 py-3 text-sm font-black text-emerald-950">Publier</button>
-              </div>
-            </div>
-          </div>
-          </div>
-        )}
-
-        {tab === "orders" && (
-          <div className="mt-6">
-            <RealOrdersPanel role="buyer" onCountChange={setBuyerOrdersCount} />
-            <RealOrdersPanel role="seller" onCountChange={setSellerOrdersCount} />
-          <div className="mt-6 divide-y divide-stone-200">
-            {orders.length ? orders.map((order) => (
-              <div key={order.id} className="flex flex-col gap-3 py-5 first:pt-0 min-[480px]:flex-row min-[480px]:items-center">
-                <span className="grid h-11 w-11 place-items-center rounded-full bg-amber-100 text-amber-800"><ShoppingCart size={18} /></span>
-                <div className="min-w-0 flex-1">
-                  <p className="truncate font-bold text-stone-900">{order.title}</p>
-                  <p className="mt-1 text-xs text-stone-500">{order.seller} · {order.date}</p>
-                </div>
-                <div className="min-[480px]:text-right">
-                  <p className="text-sm font-black text-emerald-950">{formatPrice(order.amount)}</p>
-                  <p className="mt-1 text-xs font-bold text-amber-700">{order.status}</p>
-                </div>
-              </div>
-            )) : (
-              <div className="py-16 text-center text-sm text-stone-500">Vous n'avez encore envoyé aucune demande.</div>
-            )}
-          </div>
-          </div>
-        )}
-
-        {tab === "offers" && (
-          <div className="mt-6">
-            {ownProducts.length ? (
-              <div className="grid gap-4 sm:grid-cols-2">
-                {ownProducts.map((product) => (
-                  <div key={product.id} className="flex gap-3 rounded-2xl bg-white p-3 shadow-sm">
-                    <img src={product.image} alt="" className="h-20 w-20 rounded-xl object-cover" />
-                    <div className="min-w-0 flex-1 py-1">
-                      <p className="truncate text-sm font-bold">{product.title}</p>
-                      <p className="mt-1 text-xs text-stone-500">{formatPrice(product.price)}</p>
-                      <p className="mt-2 text-[11px] font-bold text-amber-700">{product.status || "Publié"}</p>
-                    </div>
-                  </div>
-                ))}
-              </div>
-            ) : (
-              <div className="py-16 text-center">
-                <Store size={28} className="mx-auto text-stone-300" />
-                <p className="mt-3 text-sm text-stone-500">Votre boutique n'a pas encore d'offre.</p>
-                <button onClick={onPublish} className="mt-4 text-sm font-black text-emerald-800 hover:underline">Créer une offre</button>
-              </div>
-            )}
-          </div>
-        )}
-
-        <button onClick={onLogout} className="mt-8 flex items-center gap-2 text-xs font-bold text-rose-700 hover:underline">
-          <LogOut size={15} /> Se déconnecter
-        </button>
-      </div>
     </ModalShell>
   );
 }
@@ -2733,19 +1832,6 @@ function PublishEducationalVideoModal({
 
 // Détecte un lien Google Drive et le convertit en URL de lecteur intégrable
 // (Drive refuse la lecture directe via une balise <video>, il faut son propre lecteur).
-function getDriveEmbedUrl(url: string): string | null {
-  const patterns = [
-    /drive\.google\.com\/file\/d\/([\w-]+)/,
-    /drive\.google\.com\/open\?id=([\w-]+)/,
-    /drive\.google\.com\/uc\?id=([\w-]+)/,
-  ];
-  for (const pattern of patterns) {
-    const match = url.match(pattern);
-    if (match) return `https://drive.google.com/file/d/${match[1]}/preview`;
-  }
-  return null;
-}
-
 function VideoPlayerModal({ video, onClose, onShare }: { video: EducationalVideo; onClose: () => void; onShare: () => void }) {
   const driveEmbedUrl = getDriveEmbedUrl(video.videoUrl);
   return (
@@ -2778,200 +1864,9 @@ function VideoPlayerModal({ video, onClose, onShare }: { video: EducationalVideo
   );
 }
 
-function EducationalVideoCard({ video, onOpen }: { video: EducationalVideo; onOpen: () => void }) {
-  const driveEmbedUrl = getDriveEmbedUrl(video.videoUrl);
-  return (
-    <motion.article initial={{ opacity: 0, y: 20 }} whileInView={{ opacity: 1, y: 0 }} viewport={{ once: true, margin: "-30px" }} className="group min-w-0">
-      <button onClick={onOpen} className="block w-full text-left">
-        <span className="relative block aspect-video overflow-hidden rounded-[1.25rem] bg-emerald-950">
-          {video.thumbnailUrl ? (
-            <img src={video.thumbnailUrl} alt="" loading="lazy" className="h-full w-full object-cover transition duration-700 group-hover:scale-105" />
-          ) : driveEmbedUrl ? (
-            <span className="grid h-full w-full place-items-center bg-gradient-to-br from-emerald-900 to-emerald-950 text-lime-300"><Film size={28} /></span>
-          ) : (
-            <video src={video.videoUrl} muted playsInline preload="metadata" className="h-full w-full object-cover" />
-          )}
-          <span className="absolute inset-0 bg-gradient-to-t from-black/55 via-transparent to-transparent" />
-          <span className="absolute inset-0 grid place-items-center"><span className="grid h-12 w-12 place-items-center rounded-full bg-white/90 text-emerald-950 shadow-lg transition group-hover:scale-110"><Play size={20} fill="currentColor" /></span></span>
-          <span className="absolute bottom-3 right-3 rounded-md bg-black/75 px-2 py-1 text-[10px] font-black text-white">{formatDuration(video.duration)}</span>
-          {video.status !== "Publié" && <span className="absolute left-3 top-3 rounded-full bg-amber-100 px-3 py-1 text-[10px] font-black text-amber-800">{video.status}</span>}
-        </span>
-        <span className="mt-4 flex items-center gap-2 text-[10px] font-black uppercase tracking-[0.13em] text-emerald-700"><BookOpen size={14} /> {video.category} · {video.level}</span>
-        <span className="mt-2 line-clamp-2 text-lg font-black leading-snug text-stone-900 transition group-hover:text-emerald-800">{video.title}</span>
-        <span className="mt-2 flex items-center justify-between gap-3 text-xs text-stone-500"><span className="truncate">{video.creator}</span><span className="shrink-0">{video.views.toLocaleString("fr-FR")} vues</span></span>
-      </button>
-    </motion.article>
-  );
-}
 
 // Compteur animé (monte progressivement quand il entre dans l'écran).
 // Utilisé sur l'accueil et le dashboard admin — toujours avec de vraies données.
-function AnimatedCounter({ value, suffix = "" }: { value: number; suffix?: string }) {
-  const ref = useRef<HTMLSpanElement>(null);
-  const inView = useInView(ref, { once: true, margin: "-40px" });
-  const [display, setDisplay] = useState("0");
-
-  useEffect(() => {
-    if (!inView) return;
-    const controls = animate(0, value, {
-      duration: 1.4,
-      ease: [0.22, 1, 0.36, 1],
-      onUpdate: (v) => setDisplay(Math.round(v).toLocaleString("fr-FR")),
-    });
-    return () => controls.stop();
-  }, [inView, value]);
-
-  return <span ref={ref}>{display}{suffix}</span>;
-}
-
-// Section "Les acteurs" : parcours différent selon le profil, façon onglets.
-// Contenu descriptif fixe (pas de chiffres) — sert à expliquer la plateforme
-// aux visiteurs non connectés.
-const ACTOR_JOURNEYS = [
-  { id: "buyer", label: "Acheteur", icon: ShoppingCart, title: "Trouver ce dont vous avez besoin, en confiance", steps: ["Parcourez les annonces locales par catégorie ou recherche", "Payez via le porte-monnaie Ecocash, les fonds restent sécurisés", "Confirmez la réception avec un code, ou ouvrez un litige si besoin"] },
-  { id: "seller", label: "Vendeur", icon: Store, title: "Vendre sans craindre les impayés", steps: ["Publiez votre offre en quelques minutes, photo et prix suffisent", "Recevez une commande : les fonds sont déjà sécurisés côté acheteur", "Expédiez, puis récupérez votre paiement après la période de protection"] },
-  { id: "producer", label: "Producteur", icon: Sprout, title: "Vendre directement, sans intermédiaire", steps: ["Présentez votre production réelle, quantités et disponibilité", "Construisez votre réputation grâce aux avis vérifiés", "Développez une clientèle fidèle grâce à votre indice de confiance"] },
-  { id: "provider", label: "Prestataire", icon: Briefcase, title: "Proposer vos services localement", steps: ["Décrivez votre service et votre zone d'intervention", "Échangez directement avec vos clients par message", "Renforcez votre crédibilité avec un badge de certification"] },
-] as const;
-
-function ActorsShowcase() {
-  const [active, setActive] = useState(0);
-  const actor = ACTOR_JOURNEYS[active];
-  const Icon = actor.icon;
-  return (
-    <section className="py-20 sm:py-28">
-      <div className="mx-auto max-w-[1600px] px-4 sm:px-6 md:px-8 xl:px-12">
-        <p className="text-xs font-black uppercase tracking-[0.22em] text-emerald-700">Les acteurs d'Économia</p>
-        <h2 className="mt-3 max-w-2xl font-display text-4xl font-semibold leading-tight tracking-[-0.04em] text-emerald-950 sm:text-5xl">
-          Un parcours simple, pour chaque profil.
-        </h2>
-
-        <div className="no-scrollbar mt-9 flex gap-2 overflow-x-auto pb-2">
-          {ACTOR_JOURNEYS.map((journey, index) => {
-            const JourneyIcon = journey.icon;
-            return (
-              <button
-                key={journey.id}
-                onClick={() => setActive(index)}
-                className={`flex shrink-0 items-center gap-2 rounded-full border px-5 py-3 text-sm font-bold transition ${active === index ? "border-emerald-950 bg-emerald-950 text-white" : "border-stone-300 text-stone-600 hover:border-emerald-700 hover:text-emerald-800"}`}
-              >
-                <JourneyIcon size={16} /> {journey.label}
-              </button>
-            );
-          })}
-        </div>
-
-        <motion.div key={actor.id} initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} className="mt-8 grid gap-8 rounded-[1.75rem] bg-emerald-950 p-8 text-white sm:p-10 lg:grid-cols-[0.4fr_0.6fr] lg:items-center">
-          <div>
-            <span className="grid h-14 w-14 place-items-center rounded-full bg-lime-300 text-emerald-950"><Icon size={24} /></span>
-            <h3 className="mt-5 font-display text-2xl font-semibold sm:text-3xl">{actor.title}</h3>
-          </div>
-          <ol className="space-y-4">
-            {actor.steps.map((step, index) => (
-              <li key={step} className="flex items-start gap-3">
-                <span className="mt-0.5 grid h-6 w-6 shrink-0 place-items-center rounded-full bg-white/15 text-xs font-black">{index + 1}</span>
-                <span className="text-sm leading-6 text-white/85">{step}</span>
-              </li>
-            ))}
-          </ol>
-        </motion.div>
-      </div>
-    </section>
-  );
-}
-
-// Bandeau de statistiques réelles (jamais de chiffres inventés — la section
-// se contente d'afficher 0 avec un message adapté si la plateforme démarre).
-function PlatformStatsBanner({ stats }: { stats: PlatformStats }) {
-  const items = [
-    { label: "Membres inscrits", value: stats.totalUsers },
-    { label: "Annonces publiées", value: stats.totalListings },
-    { label: "Catégories actives", value: Object.keys(stats.categoryCounts).length },
-  ];
-  return (
-    <section className="px-4 sm:px-6 md:px-8 xl:px-12">
-      <div className="mx-auto max-w-[1600px] overflow-hidden rounded-[1.75rem] bg-emerald-950 py-12 text-white sm:py-16">
-        <div className="mx-auto grid max-w-4xl grid-cols-1 gap-8 px-6 sm:grid-cols-3">
-          {items.map((item) => (
-            <div key={item.label} className="text-center">
-              <p className="font-display text-4xl font-black text-lime-300 sm:text-5xl"><AnimatedCounter value={item.value} /></p>
-              <p className="mt-2 text-xs font-bold uppercase tracking-[0.14em] text-white/60">{item.label}</p>
-            </div>
-          ))}
-        </div>
-        <p className="mt-8 text-center text-[11px] text-white/40">Chiffres réels de la plateforme, mis à jour en continu.</p>
-      </div>
-    </section>
-  );
-}
-
-// Témoignages réels (avis vérifiés existants) — la section ne s'affiche
-// que si la plateforme a déjà de vrais avis à montrer.
-function TestimonialsSection({ testimonials }: { testimonials: Testimonial[] }) {
-  if (!testimonials.length) return null;
-  return (
-    <section className="bg-[#edf3ec] py-16 sm:py-20">
-      <div className="mx-auto max-w-[1600px] px-4 sm:px-6 md:px-8 xl:px-12">
-        <p className="text-xs font-black uppercase tracking-[0.18em] text-emerald-700">Ils utilisent Économia</p>
-        <h2 className="mt-3 font-display text-3xl font-semibold text-emerald-950 sm:text-4xl">Avis vérifiés de la communauté</h2>
-        <div className="mt-9 grid gap-6 md:grid-cols-3">
-          {testimonials.map((testimonial) => (
-            <figure key={testimonial.id} className="rounded-2xl bg-white p-6 shadow-sm">
-              <div className="flex gap-0.5 text-amber-500">
-                {Array.from({ length: testimonial.rating }).map((_, index) => <Star key={index} size={14} fill="currentColor" />)}
-              </div>
-              <blockquote className="mt-4 font-display text-lg italic leading-relaxed text-stone-800">« {testimonial.quote} »</blockquote>
-              <figcaption className="mt-5 border-t border-stone-200 pt-4">
-                <p className="text-sm font-bold text-stone-900">{testimonial.reviewerName}</p>
-                <p className="text-xs text-stone-400">{testimonial.meta} · Achat vérifié</p>
-              </figcaption>
-            </figure>
-          ))}
-        </div>
-      </div>
-    </section>
-  );
-}
-
-// CTA final en double colonne (acheteurs / vendeurs), avec un message de
-// confiance basé sur le vrai nombre d'utilisateurs — jamais un chiffre inventé.
-function JoinSplitCTA({ totalUsers, onBuyerClick, onSellerClick }: { totalUsers: number; onBuyerClick: () => void; onSellerClick: () => void }) {
-  const trustLine = totalUsers >= 20
-    ? `Déjà ${totalUsers.toLocaleString("fr-FR")} membres sur Économia`
-    : "Rejoignez les tout premiers membres d'Économia";
-  return (
-    <section className="mx-4 mb-24 overflow-hidden rounded-[1.5rem] sm:mx-6 sm:rounded-[2rem] md:mx-8 xl:mx-12">
-      <div className="grid md:grid-cols-2">
-        <div className="bg-lime-300 p-8 sm:p-12">
-          <p className="text-xs font-black uppercase tracking-[0.2em] text-emerald-800">Vous cherchez un produit ou un service ?</p>
-          <h3 className="mt-4 font-display text-3xl font-semibold leading-tight tracking-[-0.03em] text-emerald-950 sm:text-4xl">Trouvez-le près de chez vous.</h3>
-          <ul className="mt-6 space-y-3 text-sm font-semibold text-emerald-950">
-            <li className="flex items-start gap-2"><Check size={16} className="mt-0.5 shrink-0" /> Paiement sécurisé, fonds bloqués jusqu'à réception</li>
-            <li className="flex items-start gap-2"><Check size={16} className="mt-0.5 shrink-0" /> Litiges examinés équitablement, jamais automatiques</li>
-            <li className="flex items-start gap-2"><Check size={16} className="mt-0.5 shrink-0" /> Profils avec indice de confiance et avis vérifiés</li>
-          </ul>
-          <button onClick={onBuyerClick} className="mt-7 flex items-center gap-2 rounded-full bg-emerald-950 px-6 py-3.5 text-sm font-black text-white transition hover:bg-emerald-800">
-            Créer mon compte acheteur <ArrowRight size={16} />
-          </button>
-        </div>
-        <div className="bg-emerald-950 p-8 text-white sm:p-12">
-          <p className="text-xs font-black uppercase tracking-[0.2em] text-lime-300">Vous avez un produit ou un savoir-faire ?</p>
-          <h3 className="mt-4 font-display text-3xl font-semibold leading-tight tracking-[-0.03em] sm:text-4xl">Faites-le connaître.</h3>
-          <ul className="mt-6 space-y-3 text-sm font-semibold text-white/85">
-            <li className="flex items-start gap-2"><Check size={16} className="mt-0.5 shrink-0 text-lime-300" /> Publication gratuite, en quelques minutes</li>
-            <li className="flex items-start gap-2"><Check size={16} className="mt-0.5 shrink-0 text-lime-300" /> Paiement garanti dès la commande confirmée</li>
-            <li className="flex items-start gap-2"><Check size={16} className="mt-0.5 shrink-0 text-lime-300" /> Un profil public qui valorise votre réputation</li>
-          </ul>
-          <button onClick={onSellerClick} className="mt-7 flex items-center gap-2 rounded-full bg-lime-300 px-6 py-3.5 text-sm font-black text-emerald-950 transition hover:bg-lime-200">
-            Créer mon compte vendeur <ArrowRight size={16} />
-          </button>
-        </div>
-      </div>
-      <p className="mt-6 text-center text-xs font-semibold text-stone-500">{trustLine}</p>
-    </section>
-  );
-}
-
 // ------------------------------------------------------------------
 // Ma page : chaque compte a désormais automatiquement sa page (créée à l'inscription,
 // voir migration 202608280004). Reste ici le tableau de bord avec vraies statistiques.
@@ -3326,121 +2221,6 @@ function BusinessSpaceModal({ onClose }: { onClose: () => void }) {
         )}
       </div>
     </ModalShell>
-  );
-}
-
-function ProductCard({
-  product,
-  favorite,
-  onFavorite,
-  onOpen,
-  index,
-}: {
-  product: Product;
-  favorite: boolean;
-  onFavorite: () => void;
-  onOpen: () => void;
-  index: number;
-}) {
-  return (
-    <motion.article
-      initial={{ opacity: 0, y: 24 }}
-      whileInView={{ opacity: 1, y: 0 }}
-      viewport={{ once: true, margin: "-40px" }}
-      transition={{ duration: 0.45, delay: Math.min(index * 0.07, 0.28) }}
-      className="group min-w-0"
-    >
-      <div className="relative mb-4 aspect-[4/3] overflow-hidden rounded-[1.4rem] bg-stone-200">
-        <button
-          type="button"
-          onClick={onOpen}
-          className="block h-full w-full cursor-pointer overflow-hidden"
-          aria-label={`Voir ${product.title}`}
-        >
-          <img
-            src={product.image}
-            alt={product.title}
-            className="h-full w-full object-cover transition duration-700 group-hover:scale-105"
-            loading="lazy"
-            decoding="async"
-          />
-        </button>
-        <button
-          type="button"
-          onClick={onFavorite}
-          aria-label={favorite ? "Retirer des favoris" : "Ajouter aux favoris"}
-          className="absolute right-3 top-3 grid h-10 w-10 place-items-center rounded-full bg-white/90 text-emerald-950 shadow-sm backdrop-blur transition hover:scale-105"
-        >
-          <Heart size={19} fill={favorite ? "currentColor" : "none"} />
-        </button>
-      </div>
-      <button type="button" onClick={onOpen} className="block w-full text-left">
-        <div className="mb-1.5 flex items-center justify-between gap-3 text-xs font-semibold uppercase tracking-[0.12em] text-emerald-700">
-          <span>{product.category}</span>
-          <span className="flex items-center gap-1 font-medium normal-case tracking-normal text-stone-500">
-            <Star size={13} fill="currentColor" className="text-amber-500" />
-            {product.rating || "Nouveau"}
-          </span>
-        </div>
-        <h3 className="truncate text-[1.05rem] font-bold text-stone-900 transition group-hover:text-emerald-800">
-          {product.title}
-        </h3>
-        <div className="mt-1.5 flex items-end justify-between gap-3">
-          <p className="font-display text-xl font-semibold text-emerald-950">
-            {formatPrice(product.price)}
-            <span className="font-sans text-xs font-medium text-stone-500">{product.unit}</span>
-          </p>
-          <span className="flex shrink-0 items-center gap-1 text-xs text-stone-500">
-            <MapPin size={13} /> {product.location}
-          </span>
-        </div>
-      </button>
-    </motion.article>
-  );
-}
-
-function ModalShell({
-  children,
-  onClose,
-  label,
-  wide = false,
-}: {
-  children: ReactNode;
-  onClose: () => void;
-  label: string;
-  wide?: boolean;
-}) {
-  return (
-    <motion.div
-      className="fixed inset-0 z-[80] flex items-end justify-center overflow-hidden bg-emerald-950/65 p-0 backdrop-blur-sm sm:items-center sm:p-4 lg:p-5"
-      initial={{ opacity: 0 }}
-      animate={{ opacity: 1 }}
-      exit={{ opacity: 0 }}
-      onMouseDown={(event) => event.target === event.currentTarget && onClose()}
-      role="dialog"
-      aria-modal="true"
-      aria-label={label}
-    >
-      <motion.div
-        initial={{ opacity: 0, y: 32, scale: 0.98 }}
-        animate={{ opacity: 1, y: 0, scale: 1 }}
-        exit={{ opacity: 0, y: 20, scale: 0.98 }}
-        transition={{ type: "spring", stiffness: 340, damping: 30 }}
-        className={`relative max-h-[calc(100dvh-env(safe-area-inset-top))] w-full overflow-y-auto overscroll-contain rounded-t-[1.5rem] bg-[#faf9f4] shadow-2xl sm:max-h-[calc(100dvh-2rem)] sm:rounded-[2rem] ${
-          wide ? "max-w-5xl" : "max-w-xl"
-        }`}
-      >
-        <button
-          type="button"
-          onClick={onClose}
-          className="absolute right-4 top-4 z-10 grid h-10 w-10 place-items-center rounded-full bg-white/90 text-stone-700 shadow-sm backdrop-blur transition hover:bg-white"
-          aria-label="Fermer"
-        >
-          <X size={20} />
-        </button>
-        {children}
-      </motion.div>
-    </motion.div>
   );
 }
 
@@ -3937,296 +2717,6 @@ function ProductModal({
   );
 }
 
-function MessagesModal({
-  onClose,
-  initialListingId,
-  initialSellerName,
-  onSent,
-}: {
-  onClose: () => void;
-  initialListingId?: string;
-  initialSellerName?: string;
-  onSent: () => void;
-}) {
-  // Sans Supabase configuré (mode démo), on garde un fil local factice.
-  const [demoSeller] = useState(initialSellerName || "Ferme Mboa Vert");
-  const [demoMessages, setDemoMessages] = useState<string[]>([]);
-
-  const [currentUserId, setCurrentUserId] = useState<string | null>(null);
-  const [conversations, setConversations] = useState<ConversationSummary[]>([]);
-  const [activeId, setActiveId] = useState<string | null>(null);
-  const [thread, setThread] = useState<MessageRow[]>([]);
-  const [loading, setLoading] = useState(isSupabaseConfigured);
-  const [sending, setSending] = useState(false);
-
-  useEffect(() => {
-    if (!isSupabaseConfigured || !supabase) return;
-    let cancelled = false;
-    (async () => {
-      const { data: authData } = await supabase.auth.getUser();
-      if (cancelled) return;
-      setCurrentUserId(authData.user?.id ?? null);
-      if (!authData.user) { setLoading(false); return; }
-
-      let targetId: string | null = null;
-      if (initialListingId) {
-        try {
-          targetId = await startConversationForListing(initialListingId);
-        } catch (error) {
-          console.error("Impossible de démarrer la conversation :", error);
-        }
-      }
-
-      try {
-        const list = await fetchConversations();
-        if (cancelled) return;
-        setConversations(list);
-        setActiveId(targetId || list[0]?.id || null);
-      } catch (error) {
-        console.error("Erreur chargement des conversations :", error);
-      } finally {
-        if (!cancelled) setLoading(false);
-      }
-    })();
-    return () => { cancelled = true; };
-  }, [initialListingId]);
-
-  useEffect(() => {
-    if (!isSupabaseConfigured || !supabase || !activeId) { setThread([]); return; }
-    let cancelled = false;
-    void fetchMessages(activeId).then((rows) => { if (!cancelled) setThread(rows); });
-    void markConversationRead(activeId).then(() => {
-      setConversations((current) => current.map((c) => (c.id === activeId ? { ...c, unreadCount: 0 } : c)));
-    });
-
-    const channel = supabase
-      .channel(`messages:${activeId}`)
-      .on(
-        "postgres_changes",
-        { event: "INSERT", schema: "public", table: "messages", filter: `conversation_id=eq.${activeId}` },
-        (payload) => {
-          const row = payload.new as { id: string; conversation_id: string; sender_id: string; body: string; created_at: string };
-          setThread((current) => (current.some((m) => m.id === row.id) ? current : [
-            ...current,
-            { id: row.id, conversationId: row.conversation_id, senderId: row.sender_id, body: row.body, createdAt: row.created_at },
-          ]));
-        },
-      )
-      .subscribe();
-
-    return () => { cancelled = true; void supabase?.removeChannel(channel); };
-  }, [activeId]);
-
-  const activeConversation = conversations.find((c) => c.id === activeId);
-
-  const submit = async (event: FormEvent<HTMLFormElement>) => {
-    event.preventDefault();
-    const data = new FormData(event.currentTarget);
-    const body = String(data.get("message") || "").trim();
-    if (!body) return;
-    event.currentTarget.reset();
-
-    if (!isSupabaseConfigured) {
-      setDemoMessages((current) => [...current, body]);
-      onSent();
-      return;
-    }
-    if (!activeId || sending) return;
-    setSending(true);
-    try {
-      await sendMessageToConversation(activeId, body);
-      onSent();
-    } catch (error) {
-      console.error("Erreur envoi message :", error);
-    } finally {
-      setSending(false);
-    }
-  };
-
-  if (!isSupabaseConfigured) {
-    return (
-      <ModalShell onClose={onClose} label="Messagerie Économia" wide>
-        <div className="grid h-[calc(100dvh-env(safe-area-inset-top))] min-h-0 sm:h-[min(720px,calc(100dvh-2rem))] md:grid-cols-[250px_1fr] lg:grid-cols-[280px_1fr]">
-          <aside className="hidden border-r border-stone-200 p-6 pt-9 md:block">
-            <h2 className="font-display text-2xl font-semibold text-emerald-950">Messages</h2>
-            <div className="mt-7 space-y-2">
-              <div className="flex w-full items-center gap-3 rounded-xl bg-emerald-100 p-3 text-left">
-                <span className="grid h-10 w-10 place-items-center rounded-full bg-emerald-950 text-xs font-bold text-lime-300">
-                  {demoSeller.slice(0, 2).toUpperCase()}
-                </span>
-                <span className="min-w-0">
-                  <span className="block truncate text-sm font-bold text-stone-800">{demoSeller}</span>
-                  <span className="block truncate text-xs text-stone-500">Mode démonstration (hors ligne)</span>
-                </span>
-              </div>
-            </div>
-          </aside>
-          <div className="flex min-h-0 flex-col p-4 pb-[max(1rem,env(safe-area-inset-bottom))] pt-8 sm:p-6 lg:p-8">
-            <div className="flex items-center gap-3 border-b border-stone-200 pb-5 pr-12">
-              <span className="grid h-11 w-11 place-items-center rounded-full bg-emerald-950 text-xs font-bold text-lime-300">
-                {demoSeller.slice(0, 2).toUpperCase()}
-              </span>
-              <div>
-                <h3 className="font-bold text-stone-900">{demoSeller}</h3>
-                <p className="flex items-center gap-1 text-xs text-emerald-700">
-                  <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" /> Répond généralement en 1 h
-                </p>
-              </div>
-            </div>
-            <div className="no-scrollbar flex min-h-0 flex-1 flex-col justify-end gap-3 overflow-y-auto py-5 sm:py-6">
-              <div className="max-w-[82%] self-start rounded-2xl rounded-bl-sm bg-white px-4 py-3 text-sm leading-6 text-stone-700 shadow-sm">
-                Bonjour, merci pour votre intérêt. Comment pouvons-nous vous aider ?
-              </div>
-              {demoMessages.map((message, index) => (
-                <motion.div
-                  key={`${message}-${index}`}
-                  initial={{ opacity: 0, y: 8 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  className="max-w-[82%] self-end rounded-2xl rounded-br-sm bg-emerald-900 px-4 py-3 text-sm leading-6 text-white"
-                >
-                  {message}
-                </motion.div>
-              ))}
-            </div>
-            <form onSubmit={submit} className="flex gap-2 rounded-2xl border border-stone-200 bg-white p-2">
-              <input
-                name="message"
-                autoFocus
-                placeholder="Écrivez votre message..."
-                className="min-w-0 flex-1 bg-transparent px-3 text-sm outline-none"
-              />
-              <button
-                className="grid h-11 w-11 place-items-center rounded-xl bg-emerald-950 text-white transition hover:bg-emerald-800"
-                aria-label="Envoyer"
-              >
-                <Send size={17} />
-              </button>
-            </form>
-          </div>
-        </div>
-      </ModalShell>
-    );
-  }
-
-  if (loading) {
-    return (
-      <ModalShell onClose={onClose} label="Messagerie Économia" wide>
-        <div className="grid h-[min(400px,60dvh)] place-items-center text-sm text-stone-500">Chargement des messages…</div>
-      </ModalShell>
-    );
-  }
-
-  if (!currentUserId) {
-    return (
-      <ModalShell onClose={onClose} label="Messagerie Économia" wide>
-        <div className="grid h-[min(400px,60dvh)] place-items-center px-6 text-center text-sm text-stone-500">
-          Connectez-vous pour accéder à vos messages.
-        </div>
-      </ModalShell>
-    );
-  }
-
-  return (
-    <ModalShell onClose={onClose} label="Messagerie Économia" wide>
-      <div className="grid h-[calc(100dvh-env(safe-area-inset-top))] min-h-0 sm:h-[min(720px,calc(100dvh-2rem))] md:grid-cols-[250px_1fr] lg:grid-cols-[280px_1fr]">
-        <aside className="hidden border-r border-stone-200 p-6 pt-9 md:block">
-          <h2 className="font-display text-2xl font-semibold text-emerald-950">Messages</h2>
-          <div className="mt-7 space-y-2">
-            {conversations.length === 0 && (
-              <p className="text-sm text-stone-500">Aucune conversation pour l'instant. Contactez un vendeur depuis une offre.</p>
-            )}
-            {conversations.map((conv) => (
-              <button
-                key={conv.id}
-                onClick={() => setActiveId(conv.id)}
-                className={`flex w-full items-center gap-3 rounded-xl p-3 text-left transition ${
-                  activeId === conv.id ? "bg-emerald-100" : "hover:bg-stone-100"
-                }`}
-              >
-                <span className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-emerald-950 text-xs font-bold text-lime-300">
-                  {conv.peerName.slice(0, 2).toUpperCase()}
-                </span>
-                <span className="min-w-0 flex-1">
-                  <span className="block truncate text-sm font-bold text-stone-800">{conv.peerName}</span>
-                  <span className="block truncate text-xs text-stone-500">
-                    {conv.lastMessage || (conv.listingTitle ? `À propos de ${conv.listingTitle}` : "Nouvelle discussion")}
-                  </span>
-                </span>
-                {conv.unreadCount > 0 && (
-                  <span className="grid h-5 min-w-5 shrink-0 place-items-center rounded-full bg-emerald-900 px-1.5 text-[10px] font-bold text-white">
-                    {conv.unreadCount}
-                  </span>
-                )}
-              </button>
-            ))}
-          </div>
-        </aside>
-        <div className="flex min-h-0 flex-col p-4 pb-[max(1rem,env(safe-area-inset-bottom))] pt-8 sm:p-6 lg:p-8">
-          {!activeConversation ? (
-            <div className="grid flex-1 place-items-center text-center text-sm text-stone-500">
-              Sélectionnez une conversation pour l'afficher.
-            </div>
-          ) : (
-            <>
-              <div className="flex items-center gap-3 border-b border-stone-200 pb-5 pr-12">
-                <span className="grid h-11 w-11 place-items-center rounded-full bg-emerald-950 text-xs font-bold text-lime-300">
-                  {activeConversation.peerName.slice(0, 2).toUpperCase()}
-                </span>
-                <div>
-                  <h3 className="font-bold text-stone-900">{activeConversation.peerName}</h3>
-                  {activeConversation.listingTitle && (
-                    <p className="text-xs text-stone-500">À propos de {activeConversation.listingTitle}</p>
-                  )}
-                </div>
-              </div>
-              <div className="no-scrollbar flex min-h-0 flex-1 flex-col justify-end gap-3 overflow-y-auto py-5 sm:py-6">
-                {thread.length === 0 && (
-                  <div className="max-w-[82%] self-start rounded-2xl rounded-bl-sm bg-white px-4 py-3 text-sm leading-6 text-stone-700 shadow-sm">
-                    Démarrez la conversation avec {activeConversation.peerName}.
-                  </div>
-                )}
-                {thread.map((message) => {
-                  const mine = message.senderId === currentUserId;
-                  return (
-                    <motion.div
-                      key={message.id}
-                      initial={{ opacity: 0, y: 8 }}
-                      animate={{ opacity: 1, y: 0 }}
-                      className={`max-w-[82%] rounded-2xl px-4 py-3 text-sm leading-6 ${
-                        mine ? "self-end rounded-br-sm bg-emerald-900 text-white" : "self-start rounded-bl-sm bg-white text-stone-700 shadow-sm"
-                      }`}
-                    >
-                      {message.body}
-                      <span className={`mt-1 block text-[10px] ${mine ? "text-emerald-200" : "text-stone-400"}`}>
-                        {new Date(message.createdAt).toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" })}
-                      </span>
-                    </motion.div>
-                  );
-                })}
-              </div>
-              <form onSubmit={submit} className="flex gap-2 rounded-2xl border border-stone-200 bg-white p-2">
-                <input
-                  name="message"
-                  autoFocus
-                  placeholder="Écrivez votre message..."
-                  className="min-w-0 flex-1 bg-transparent px-3 text-sm outline-none"
-                />
-                <button
-                  disabled={sending}
-                  className="grid h-11 w-11 place-items-center rounded-xl bg-emerald-950 text-white transition hover:bg-emerald-800 disabled:opacity-50"
-                  aria-label="Envoyer"
-                >
-                  <Send size={17} />
-                </button>
-              </form>
-            </>
-          )}
-        </div>
-      </div>
-    </ModalShell>
-  );
-}
-
 export default function App() {
   const [products, setProducts] = useState<Product[]>(initialProducts);
   const [query, setQuery] = useState("");
@@ -4245,7 +2735,6 @@ export default function App() {
   const [selectedProduct, setSelectedProduct] = useState<Product | null>(null);
   const [authOpen, setAuthOpen] = useState(false);
   const [publishOpen, setPublishOpen] = useState(false);
-  const [messagesOpen, setMessagesOpen] = useState(false);
   const [messageContext, setMessageContext] = useState<{ listingId?: string; sellerName?: string } | undefined>();
   const [paymentOrderId, setPaymentOrderId] = useState<string | null>(null);
   const [mobileMenu, setMobileMenu] = useState(false);
@@ -4258,7 +2747,6 @@ export default function App() {
   const [notificationsOpen, setNotificationsOpen] = useState(false);
   const [currentUserId, setCurrentUserId] = useState<string | null>(null);
   const [orders, setOrders] = useState<Order[]>([]);
-  const [profileOpen, setProfileOpen] = useState(false);
   const [adminAccessOpen, setAdminAccessOpen] = useState(false);
   const [adminView, setAdminView] = useState(false);
   const [reports, setReports] = useState<Report[]>(initialReports);
@@ -4268,13 +2756,15 @@ export default function App() {
   const [educationalVideos, setEducationalVideos] = useState<EducationalVideo[]>(initialEducationalVideos);
   const [selectedVideo, setSelectedVideo] = useState<EducationalVideo | null>(null);
   const [videoPublishOpen, setVideoPublishOpen] = useState(false);
-  const [videoCategory, setVideoCategory] = useState<(typeof videoCategories)[number]>("Toutes");
   const [platformStats, setPlatformStats] = useState<PlatformStats>({ totalUsers: 0, totalListings: 0, categoryCounts: {} });
   const [testimonials, setTestimonials] = useState<Testimonial[]>([]);
   const [viewingProfileId, setViewingProfileId] = useState<string | null>(null);
   const [businessDirectoryOpen, setBusinessDirectoryOpen] = useState(false);
   const [businessSpaceOpen, setBusinessSpaceOpen] = useState(false);
+  const [opportunityComposerOpen, setOpportunityComposerOpen] = useState(false);
   const deepLinkHandled = useRef(false);
+  const navigate = useNavigate();
+  const routeLocation = useLocation();
 
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
@@ -4322,7 +2812,6 @@ export default function App() {
     void fetchPublicListings()
       .then((databaseListings) => {
         if (!databaseListings.length) return;
-        const allowedCategories: Category[] = ["Agriculture", "Artisanat", "Mode", "Maison", "Services"];
         setProducts(databaseListings.map((listing, index) => ({
           id: 10000 + index,
           databaseId: listing.id,
@@ -4390,7 +2879,6 @@ export default function App() {
       else if (isSupabaseConfigured) {
         void fetchPublicListingById(offerKey).then((listing) => {
           if (!listing) { showToast("Cette offre n'est pas disponible ou attend encore sa validation.", "neutral"); return; }
-          const allowedCategories: Category[] = ["Agriculture", "Artisanat", "Mode", "Maison", "Services"];
           const product: Product = {
             id: Date.now(), databaseId: listing.id, title: listing.title,
             category: allowedCategories.includes(listing.category as Category) ? listing.category as Category : "Services",
@@ -4445,12 +2933,33 @@ export default function App() {
     });
   }, [products, query, category, location, favoritesOnly, favorites, priceMax]);
 
+  const goHome = () => {
+    if (routeLocation.pathname !== "/") navigate("/");
+    else window.scrollTo({ top: 0, behavior: "smooth" });
+  };
+
   const scrollToMarketplace = () => {
+    if (routeLocation.pathname !== "/") {
+      navigate("/", { state: { scrollTo: "marketplace" } });
+      return;
+    }
     window.setTimeout(
       () => document.getElementById("marketplace")?.scrollIntoView({ behavior: "smooth", block: "start" }),
       30,
     );
   };
+
+  // Remise à zéro du scroll à chaque changement de route (ou défilement vers le
+  // marketplace quand la navigation le demande explicitement).
+  const routeState = routeLocation.state as { scrollTo?: string } | null;
+  useEffect(() => {
+    if (routeState?.scrollTo) {
+      window.setTimeout(() => document.getElementById(routeState.scrollTo as string)?.scrollIntoView({ behavior: "smooth", block: "start" }), 80);
+      return;
+    }
+    window.scrollTo(0, 0);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [routeLocation.pathname, routeState?.scrollTo]);
 
   // Recherche acheteur en langage naturel (document partie 9) : l'IA ne fait qu'extraire
   // des critères, qui remplissent ensuite les filtres existants (query/category/location/
@@ -4477,6 +2986,25 @@ export default function App() {
 
   const showToast = (message: string, tone: "success" | "neutral" = "success") =>
     setToast({ message, tone });
+
+  // Ouvre une annonce par son identifiant de base (stories, liens partagés) :
+  // réutilise l'annonce déjà chargée sinon va la chercher dans Supabase.
+  const openListingById = (listingId: string) => {
+    const alreadyLoaded = products.find((item) => item.databaseId === listingId);
+    if (alreadyLoaded) { setSelectedProduct(alreadyLoaded); return; }
+    void fetchPublicListingById(listingId).then((listing) => {
+      if (!listing) return;
+      const product: Product = {
+        id: Date.now(), databaseId: listing.id, title: listing.title,
+        category: allowedCategories.includes(listing.category as Category) ? listing.category as Category : "Services",
+        price: listing.price, unit: listing.priceUnit, location: listing.city, seller: listing.seller,
+        sellerId: listing.sellerId, rating: listing.rating, reviews: listing.reviews,
+        image: listing.image || initialProducts[0].image, verified: listing.verified,
+        description: listing.description, availability: listing.availability, status: "Publié",
+      };
+      setSelectedProduct(product);
+    });
+  };
 
   const sharePublication = async (kind: "offre" | "video", key: string, title: string, pending = false) => {
     const isBundledDemo = kind === "offre"
@@ -4522,8 +3050,8 @@ export default function App() {
 
   const openMessages = (context?: { listingId?: string; sellerName?: string }) => {
     setMessageContext(context);
-    setMessagesOpen(true);
     setSelectedProduct(null);
+    navigate("/messages", { state: context ? { listingId: context.listingId } : undefined });
   };
 
   const handlePublishClick = () => {
@@ -4544,12 +3072,8 @@ export default function App() {
     setVideoPublishOpen(true);
   };
 
-  const filteredEducationalVideos = educationalVideos.filter((video) =>
-    video.status !== "Masqué" && (videoCategory === "Toutes" || video.category === videoCategory),
-  );
-
   const handleProfileClick = () => {
-    if (userName) setProfileOpen(true);
+    if (userName) navigate("/profil");
     else setAuthOpen(true);
   };
 
@@ -4642,13 +3166,13 @@ export default function App() {
     <div className="min-h-screen overflow-x-hidden bg-[#f7f5ed] text-stone-900">
       <header className={`fixed inset-x-0 top-0 z-50 border-b backdrop-blur-xl ${userName ? "border-stone-200 bg-[#faf9f4]/95 text-emerald-950 shadow-sm" : "border-white/10 bg-emerald-950/90 text-white"}`}>
         <div className="mx-auto flex h-[68px] max-w-[1600px] items-center justify-between px-4 sm:h-[72px] sm:px-6 lg:px-8 xl:px-12">
-          <button type="button" onClick={() => window.scrollTo({ top: 0, behavior: "smooth" })}>
+          <button type="button" onClick={goHome} aria-label="Économia — accueil">
             <Logo light={!userName} />
           </button>
 
           <nav className="hidden items-center gap-6 xl:flex 2xl:gap-8" aria-label="Navigation principale">
             <button
-              onClick={() => window.scrollTo({ top: 0, behavior: "smooth" })}
+              onClick={goHome}
               className={headerNavClass}
             >
               Accueil
@@ -4662,17 +3186,11 @@ export default function App() {
             >
               Marketplace
             </button>
-            <button
-              onClick={() => document.getElementById("vision")?.scrollIntoView({ behavior: "smooth" })}
-              className={headerNavClass}
-            >
-              Notre vision
+            <button onClick={() => navigate("/opportunites")} className={`${headerNavClass} ${routeLocation.pathname === "/opportunites" ? "underline decoration-lime-400 decoration-2 underline-offset-8" : ""}`}>
+              Opportunités
             </button>
-            <button
-              onClick={() => document.getElementById("media")?.scrollIntoView({ behavior: "smooth" })}
-              className={headerNavClass}
-            >
-              Media
+            <button onClick={() => navigate("/savoir-faire")} className={`${headerNavClass} ${routeLocation.pathname === "/savoir-faire" ? "underline decoration-lime-400 decoration-2 underline-offset-8" : ""}`}>
+              Savoir-Faire
             </button>
             <button
               onClick={() => setBusinessDirectoryOpen(true)}
@@ -4683,6 +3201,17 @@ export default function App() {
           </nav>
 
           <div className="hidden items-center gap-1.5 xl:flex 2xl:gap-2">
+            {userName && (
+              <button
+                type="button"
+                onClick={() => navigate("/profil")}
+                className={headerIconClass}
+                aria-label="Mon portefeuille"
+                title="Portefeuille (via mon profil)"
+              >
+                <Wallet size={19} />
+              </button>
+            )}
             <button
               type="button"
               onClick={() => setNotificationsOpen(true)}
@@ -4728,13 +3257,12 @@ export default function App() {
               {userName && <span className="grid h-6 w-6 place-items-center rounded-full bg-emerald-950 text-[9px] text-lime-300">{userName.slice(0, 2).toUpperCase()}</span>}
               {userName ? userName.split(" ")[0] : "Se connecter"}
             </button>
-            <button
-              type="button"
-              onClick={handlePublishClick}
+            <NavLink
+              to="/publier"
               className="ml-1 flex items-center gap-2 rounded-full bg-lime-300 px-5 py-2.5 text-sm font-bold text-emerald-950 transition hover:bg-lime-200"
             >
               <Plus size={17} /> Publier
-            </button>
+            </NavLink>
           </div>
 
           <div className="flex items-center gap-1 xl:hidden">
@@ -4800,11 +3328,20 @@ export default function App() {
                 <button
                   onClick={() => {
                     setMobileMenu(false);
-                    document.getElementById("media")?.scrollIntoView({ behavior: "smooth" });
+                    navigate("/opportunites");
                   }}
                   className="block w-full rounded-xl px-4 py-3 text-left text-sm font-bold hover:bg-white/10"
                 >
-                  Vidéos éducatives
+                  Opportunités
+                </button>
+                <button
+                  onClick={() => {
+                    setMobileMenu(false);
+                    navigate("/savoir-faire");
+                  }}
+                  className="block w-full rounded-xl px-4 py-3 text-left text-sm font-bold hover:bg-white/10"
+                >
+                  Savoir-Faire (vidéos)
                 </button>
                 <button
                   onClick={() => {
@@ -4821,416 +3358,88 @@ export default function App() {
         </AnimatePresence>
       </header>
 
-      <main>
-        {!userName ? (
-        <section className="hero-section relative flex items-end overflow-hidden pt-20 sm:pt-24">
-          <motion.img
-            initial={{ scale: 1.08 }}
-            animate={{ scale: 1 }}
-            transition={{ duration: 1.6, ease: [0.2, 0.75, 0.2, 1] }}
-            src={heroImage}
-            alt="Marché local africain animé"
-            className="absolute inset-0 h-full w-full object-cover object-[58%_center] sm:object-center"
-            fetchPriority="high"
-          />
-          <div className="absolute inset-0 bg-[linear-gradient(90deg,rgba(5,44,32,.9)_0%,rgba(5,44,32,.7)_44%,rgba(5,44,32,.2)_76%),linear-gradient(0deg,rgba(3,30,22,.85)_0%,transparent_55%)]" />
-          <div className="relative mx-auto w-full max-w-[1600px] px-4 pb-12 sm:px-6 sm:pb-16 md:px-8 lg:pb-20 xl:px-12 xl:pb-24">
-            <motion.div
-              initial={{ opacity: 0, y: 24 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={{ duration: 0.7, delay: 0.18 }}
-              className="max-w-4xl"
-            >
-              <p className="mb-4 text-[11px] font-black uppercase tracking-[0.2em] text-lime-300 sm:mb-5 sm:text-sm sm:tracking-[0.24em]">
-                L'économie locale, enfin visible
-              </p>
-              <h1 className="font-display text-[clamp(3.35rem,14vw,8.5rem)] font-semibold leading-[0.82] tracking-[-0.065em] text-white sm:leading-[0.78]">
-                Économia
-              </h1>
-              <p className="mt-5 max-w-2xl text-balance font-display text-[clamp(1.65rem,5vw,3.3rem)] font-medium leading-[1.06] tracking-[-0.035em] text-white sm:mt-7">
-                Trouvez. Échangez. Faites grandir vos idées.
-              </p>
-              <p className="mt-4 max-w-xl text-sm leading-6 text-white/75 min-[380px]:text-base min-[380px]:leading-7 sm:mt-5 sm:text-lg">
-                Produits, services et talents locaux réunis dans un espace simple, fiable et pensé pour l'Afrique.
-              </p>
-            </motion.div>
-
-            <motion.form
-              initial={{ opacity: 0, y: 20 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={{ duration: 0.65, delay: 0.45 }}
-              onSubmit={(event) => {
-                event.preventDefault();
-                void runAiSearch();
-              }}
-              className="mt-7 flex max-w-3xl flex-col gap-1.5 rounded-[1.2rem] bg-white p-2 shadow-2xl shadow-emerald-950/30 sm:mt-9 md:flex-row md:rounded-full"
-            >
-              <label className="flex min-w-0 flex-1 items-center gap-3 px-4 py-2.5">
-                <Search size={21} className="shrink-0 text-emerald-800" />
-                <input
-                  value={query}
-                  onChange={(event) => setQuery(event.target.value)}
-                  placeholder="Que recherchez-vous ?"
-                  className="w-full bg-transparent text-sm text-stone-800 outline-none placeholder:text-stone-400 sm:text-base"
-                  aria-label="Rechercher un produit ou un service"
-                />
-              </label>
-              <div className="hidden h-7 w-px self-center bg-stone-200 md:block" />
-              <label className="flex items-center gap-2 border-t border-stone-100 px-4 py-2 md:w-44 md:border-t-0">
-                <MapPin size={18} className="shrink-0 text-emerald-800" />
-                <select
-                  value={location}
-                  onChange={(event) => setLocation(event.target.value)}
-                  className="w-full appearance-none bg-transparent text-sm font-semibold text-stone-600 outline-none"
-                  aria-label="Choisir une ville"
-                >
-                  <option>Toutes les villes</option>
-                  <option>Douala</option>
-                  <option>Yaoundé</option>
-                  <option>Bafoussam</option>
-                  <option>Kribi</option>
-                  <option>Buea</option>
-                  <option>À distance</option>
-                </select>
-                <ChevronDown size={15} className="text-stone-400" />
-              </label>
-              <button
-                disabled={aiSearching}
-                className="min-h-12 rounded-xl bg-emerald-950 px-7 py-3.5 text-sm font-bold text-white transition hover:bg-emerald-800 disabled:opacity-60 md:rounded-full"
-              >
-                {aiSearching ? "Analyse..." : "Rechercher"}
-              </button>
-            </motion.form>
-          </div>
-        </section>
-        ) : (
-        <section className="relative overflow-hidden bg-[#eaf0e8] pb-12 pt-28 sm:pb-16 sm:pt-32">
-          <div className="absolute -right-32 -top-36 h-96 w-96 rounded-full bg-lime-300/30 blur-3xl" />
-          <div className="relative mx-auto max-w-[1600px] px-4 sm:px-6 md:px-8 xl:px-12">
-            <div className="grid gap-9 lg:grid-cols-[1fr_0.9fr] lg:items-end">
-              <motion.div initial={{ opacity: 0, y: 18 }} animate={{ opacity: 1, y: 0 }}>
-                <div className="flex items-center gap-2 text-xs font-black uppercase tracking-[0.18em] text-emerald-700">
-                  <span>Votre espace Économia</span>
-                  {userVerified && <span className="flex items-center gap-1 rounded-full bg-emerald-700 px-2.5 py-1 text-[9px] text-white"><ShieldCheck size={12} /> Certifié</span>}
-                </div>
-                <h1 className="mt-4 text-balance font-display text-5xl font-semibold leading-[0.95] tracking-[-0.045em] text-emerald-950 sm:text-6xl lg:text-7xl">
-                  Bonjour, {userName.split(" ")[0]}.
-                </h1>
-                <p className="mt-5 max-w-2xl text-base leading-7 text-stone-600 sm:text-lg">Trouvez une opportunité, partagez votre savoir-faire et suivez le développement de votre activité.</p>
-                <form
-                  onSubmit={(event) => { event.preventDefault(); void runAiSearch(); }}
-                  className="mt-7 flex max-w-2xl gap-2 rounded-2xl bg-white p-2 shadow-sm"
-                >
-                  <label className="flex min-w-0 flex-1 items-center gap-3 px-3"><Search size={19} className="text-emerald-700" /><input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Rechercher une offre locale..." className="min-w-0 flex-1 bg-transparent py-3 text-sm outline-none" /></label>
-                  <button disabled={aiSearching} className="rounded-xl bg-emerald-950 px-5 text-sm font-black text-white disabled:opacity-60"><span className="hidden min-[420px]:inline">{aiSearching ? "Analyse..." : "Rechercher"}</span><Search className="min-[420px]:hidden" size={18} /></button>
-                </form>
-              </motion.div>
-
-              <motion.div initial={{ opacity: 0, y: 18 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.1 }} className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-2 xl:grid-cols-3">
-                {[
-                  { label: "Publier une offre", description: "Produit ou service", icon: Plus, action: handlePublishClick },
-                  { label: "Créer une story", description: "Visible 24 heures", icon: Play, action: () => document.getElementById("stories")?.scrollIntoView({ behavior: "smooth", block: "start" }) },
-                  { label: "Partager un cours", description: "Vidéo éducative", icon: Film, action: handleVideoPublishClick },
-                  { label: "Mes messages", description: "Échanger directement", icon: MessageCircle, action: () => openMessages() },
-                  { label: "Ma page", description: "Personnaliser ma vitrine", icon: Briefcase, action: () => setBusinessSpaceOpen(true) },
-                ].map((action) => {
-                  const Icon = action.icon;
-                  return <button key={action.label} onClick={action.action} className="group min-h-32 rounded-2xl border border-emerald-900/10 bg-white p-4 text-left shadow-sm transition hover:-translate-y-1 hover:shadow-lg"><span className="grid h-10 w-10 place-items-center rounded-full bg-emerald-100 text-emerald-800 transition group-hover:bg-lime-300"><Icon size={18} /></span><span className="mt-5 block text-sm font-black text-emerald-950">{action.label}</span><span className="mt-1 block text-[11px] text-stone-500">{action.description}</span></button>;
-                })}
-              </motion.div>
-            </div>
-          </div>
-        </section>
-        )}
-
-        <section id="stories" className="scroll-mt-20 border-b border-stone-200 bg-white py-7">
-          <div className="mx-auto max-w-[1600px] px-4 sm:px-6 md:px-8 xl:px-12">
-            <div className="mb-5 flex items-center justify-between gap-4">
-              <div>
-                <p className="text-xs font-black uppercase tracking-[0.18em] text-emerald-700">En direct des acteurs locaux</p>
-                <h2 className="mt-1 font-display text-2xl font-semibold text-emerald-950">Stories du jour</h2>
-              </div>
-              <p className="hidden text-xs text-stone-400 sm:block">Photos visibles pendant 24 heures</p>
-            </div>
-            <StoriesBar
-              onOpenListing={(listingId) => {
-                const alreadyLoaded = products.find((item) => item.databaseId === listingId);
-                if (alreadyLoaded) { setSelectedProduct(alreadyLoaded); return; }
-                void fetchPublicListingById(listingId).then((listing) => {
-                  if (!listing) return;
-                  const allowedCategories: Category[] = ["Agriculture", "Artisanat", "Mode", "Maison", "Services"];
-                  setSelectedProduct({
-                    id: Date.now(), databaseId: listing.id, title: listing.title,
-                    category: allowedCategories.includes(listing.category as Category) ? listing.category as Category : "Services",
-                    price: listing.price, unit: listing.priceUnit, location: listing.city, seller: listing.seller,
-                    sellerId: listing.sellerId, rating: listing.rating, reviews: listing.reviews,
-                    image: listing.image || initialProducts[0].image, verified: listing.verified,
-                    description: listing.description, availability: listing.availability, status: "Publié",
-                  });
-                });
-              }}
-              onOpenBusiness={(ownerId) => setViewingProfileId(ownerId)}
-            />
-          </div>
-        </section>
-
-        <section id="media" className="scroll-mt-20 bg-[#edf3ec] py-16 sm:py-20 lg:py-24">
-          <div className="mx-auto max-w-[1600px] px-4 sm:px-6 md:px-8 xl:px-12">
-            <div className="flex flex-col justify-between gap-7 lg:flex-row lg:items-end">
-              <div className="max-w-3xl">
-                <p className="flex items-center gap-2 text-xs font-black uppercase tracking-[0.2em] text-emerald-700"><Film size={16} /> Économia Media</p>
-                <h2 className="mt-4 text-balance font-display text-4xl font-semibold leading-tight tracking-[-0.04em] text-emerald-950 sm:text-5xl lg:text-6xl">Apprenez auprès de celles et ceux qui font.</h2>
-                <p className="mt-5 max-w-2xl text-sm leading-7 text-stone-600 sm:text-base">Des vidéos courtes pour développer une activité, mieux vendre, gérer son argent et découvrir des méthodes utiles.</p>
-              </div>
-              <button onClick={handleVideoPublishClick} className="flex min-h-12 w-fit items-center gap-2 rounded-full bg-emerald-950 px-6 py-3.5 text-sm font-black text-white transition hover:bg-emerald-800"><UploadCloud size={18} /> Publier une vidéo</button>
-            </div>
-
-            <div className="no-scrollbar mt-9 flex gap-2 overflow-x-auto pb-2">
-              {videoCategories.map((category) => (
-                <button key={category} onClick={() => setVideoCategory(category)} className={`shrink-0 rounded-full border px-4 py-2.5 text-xs font-black transition ${videoCategory === category ? "border-emerald-950 bg-emerald-950 text-white" : "border-emerald-200 bg-white/50 text-emerald-800 hover:border-emerald-600"}`}>{category}</button>
-              ))}
-            </div>
-
-            {filteredEducationalVideos.length ? (
-              <div className="mt-8 grid gap-x-5 gap-y-10 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4">
-                {filteredEducationalVideos.map((video) => <EducationalVideoCard key={video.id} video={video} onOpen={() => setSelectedVideo(video)} />)}
-              </div>
-            ) : (
-              <div className="mt-8 border-y border-emerald-200 py-16 text-center"><Film size={30} className="mx-auto text-emerald-300" /><p className="mt-3 text-sm font-bold text-emerald-950">Aucune vidéo dans cette catégorie.</p></div>
-            )}
-          </div>
-        </section>
-
-        <section id="marketplace" className="scroll-mt-20 py-20 sm:py-28">
-          <div className="mx-auto max-w-[1600px] px-4 sm:px-6 md:px-8 xl:px-12">
-            <div className="flex flex-col justify-between gap-5 lg:flex-row lg:items-end">
-              <div>
-                <p className="text-xs font-black uppercase tracking-[0.22em] text-emerald-700">
-                  Marketplace locale
-                </p>
-                <h2 className="mt-3 max-w-2xl font-display text-4xl font-semibold leading-tight tracking-[-0.04em] text-emerald-950 sm:text-5xl">
-                  {favoritesOnly ? "Vos offres enregistrées" : "Des offres proches de vos besoins"}
-                </h2>
-              </div>
-              <p className="max-w-md text-sm leading-6 text-stone-600">
-                Explorez des produits et services présentés directement par celles et ceux qui les créent.
-              </p>
-            </div>
-
-            <div className="mt-8">
-              <StoriesBar
-                onOpenListing={(listingId) => {
-                  const alreadyLoaded = products.find((item) => item.databaseId === listingId);
-                  if (alreadyLoaded) { setSelectedProduct(alreadyLoaded); return; }
-                  void fetchPublicListingById(listingId).then((listing) => {
-                    if (!listing) return;
-                    const allowedCategories: Category[] = ["Agriculture", "Artisanat", "Mode", "Maison", "Services"];
-                    setSelectedProduct({
-                      id: Date.now(), databaseId: listing.id, title: listing.title,
-                      category: allowedCategories.includes(listing.category as Category) ? listing.category as Category : "Services",
-                      price: listing.price, unit: listing.priceUnit, location: listing.city, seller: listing.seller,
-                      sellerId: listing.sellerId, rating: listing.rating, reviews: listing.reviews,
-                      image: listing.image || initialProducts[0].image, verified: listing.verified,
-                      description: listing.description, availability: listing.availability, status: "Publié",
-                    });
-                  });
-                }}
-                onOpenBusiness={(ownerId) => setViewingProfileId(ownerId)}
-              />
-            </div>
-
-            <div className="no-scrollbar mt-10 flex gap-2 overflow-x-auto pb-2">
-              {categories.map((item) => {
-                const Icon = item.name !== "Tous" ? categoryIcons[item.name] : null;
-                const realCount = platformStats.categoryCounts[item.name];
-                return (
-                  <button
-                    key={item.name}
-                    type="button"
-                    onClick={() => {
-                      setCategory(item.name);
-                      setFavoritesOnly(false);
-                    }}
-                    className={`group flex shrink-0 items-center gap-2 rounded-full border px-5 py-3 text-sm font-bold transition ${
-                      category === item.name && !favoritesOnly
-                        ? "border-emerald-950 bg-emerald-950 text-white"
-                        : "border-stone-300 bg-transparent text-stone-600 hover:border-emerald-700 hover:text-emerald-800"
-                    }`}
-                    title={item.description}
-                  >
-                    {Icon && <Icon size={15} className="transition group-hover:-rotate-6" />}
-                    {item.name}
-                    {typeof realCount === "number" && realCount > 0 && (
-                      <span className={`rounded-full px-1.5 py-0.5 text-[10px] font-black ${category === item.name && !favoritesOnly ? "bg-white/20" : "bg-stone-100 text-stone-500"}`}>{realCount}</span>
-                    )}
-                  </button>
-                );
-              })}
-              <button
-                type="button"
-                onClick={() => setFavoritesOnly((current) => !current)}
-                className={`ml-auto flex shrink-0 items-center gap-2 rounded-full border px-5 py-3 text-sm font-bold transition ${
-                  favoritesOnly
-                    ? "border-rose-200 bg-rose-50 text-rose-700"
-                    : "border-stone-300 text-stone-600 hover:border-rose-200 hover:text-rose-600"
-                }`}
-              >
-                <Heart size={16} fill={favoritesOnly ? "currentColor" : "none"} /> Favoris
-              </button>
-            </div>
-
-            {(query || location !== "Toutes les villes") && (
-              <div className="mt-5 flex flex-wrap items-center gap-2 text-sm text-stone-500">
-                <SlidersHorizontal size={16} />
-                <span>{filteredProducts.length} résultat(s)</span>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setQuery("");
-                    setLocation("Toutes les villes");
-                  }}
-                  className="font-bold text-emerald-800 hover:underline"
-                >
-                  Effacer les filtres
-                </button>
-              </div>
-            )}
-
-            {filteredProducts.length > 0 ? (
-              <div className="mt-8 grid gap-x-4 gap-y-10 sm:mt-10 sm:grid-cols-2 sm:gap-x-5 sm:gap-y-12 lg:grid-cols-3 2xl:grid-cols-4">
-                {filteredProducts.map((product, index) => (
-                  <ProductCard
-                    key={product.id}
-                    product={product}
-                    index={index}
-                    favorite={favorites.includes(product.id)}
-                    onFavorite={() => toggleFavorite(product.id)}
-                    onOpen={() => setSelectedProduct(product)}
-                  />
-                ))}
-              </div>
-            ) : (
-              <div className="mt-12 border-y border-stone-200 py-20 text-center">
-                <Search size={30} className="mx-auto text-stone-300" />
-                <h3 className="mt-4 font-display text-2xl font-semibold text-emerald-950">Aucune offre trouvée</h3>
-                <p className="mx-auto mt-2 max-w-sm text-sm leading-6 text-stone-500">
-                  Essayez une autre catégorie ou une recherche plus simple.
-                </p>
-                <button
-                  onClick={() => {
-                    setQuery("");
-                    setLocation("Toutes les villes");
-                    setCategory("Tous");
-                    setFavoritesOnly(false);
-                  }}
-                  className="mt-5 text-sm font-bold text-emerald-800 hover:underline"
-                >
-                  Voir toutes les offres
-                </button>
-              </div>
-            )}
-          </div>
-        </section>
-
-        <section className="bg-emerald-950 py-20 text-white sm:py-28">
-          <div className="mx-auto grid max-w-[1600px] gap-9 px-4 sm:px-6 md:px-8 lg:grid-cols-[0.9fr_1.1fr] lg:items-center lg:gap-12 xl:px-12">
-            <div className="relative overflow-hidden rounded-[1.75rem]">
-              <img
-                src="https://images.pexels.com/photos/31283908/pexels-photo-31283908.jpeg?auto=compress&cs=tinysrgb&fit=crop&h=1000&w=1200"
-                alt="Producteur de cacao au travail"
-                className="aspect-[4/3] w-full object-cover lg:aspect-[4/5]"
-              />
-            </div>
-            <motion.div
-              initial={{ opacity: 0, x: 28 }}
-              whileInView={{ opacity: 1, x: 0 }}
-              viewport={{ once: true, margin: "-80px" }}
-              transition={{ duration: 0.65 }}
-              className="lg:pl-12"
-            >
-              <span className="text-xs font-black uppercase tracking-[0.22em] text-lime-300">Pour les acteurs locaux</span>
-              <h2 className="mt-5 max-w-xl font-display text-4xl font-semibold leading-[1.05] tracking-[-0.04em] sm:text-6xl">
-                Votre travail mérite d'être trouvé.
-              </h2>
-              <p className="mt-6 max-w-xl text-base leading-7 text-white/70 sm:text-lg">
-                Créez une présence professionnelle, publiez une offre en quelques minutes et échangez directement avec de nouveaux clients.
-              </p>
-              <div className="mt-8 space-y-4">
-                {[
-                  "Une publication simple, même sur mobile",
-                  "Un contact direct avec les clients",
-                  "Des profils conçus pour renforcer la confiance",
-                ].map((item) => (
-                  <div key={item} className="flex items-center gap-3 text-sm font-semibold text-white/90">
-                    <span className="grid h-6 w-6 place-items-center rounded-full bg-lime-300 text-emerald-950">
-                      <Check size={14} strokeWidth={3} />
-                    </span>
-                    {item}
-                  </div>
-                ))}
-              </div>
-              <button
-                type="button"
-                onClick={handlePublishClick}
-                className="mt-10 inline-flex items-center gap-2 rounded-full bg-lime-300 px-6 py-3.5 text-sm font-black text-emerald-950 transition hover:bg-lime-200"
-              >
-                Publier ma première offre <ArrowRight size={17} />
-              </button>
-            </motion.div>
-          </div>
-        </section>
-
-        <section id="vision" className="scroll-mt-20 py-20 sm:py-28">
-          <div className="mx-auto max-w-[1600px] px-4 sm:px-6 md:px-8 xl:px-12">
-            <div className="grid gap-10 border-b border-stone-300 pb-16 lg:grid-cols-[1fr_1.1fr] lg:items-end">
-              <div>
-                <p className="text-xs font-black uppercase tracking-[0.22em] text-emerald-700">La vision Économia</p>
-                <h2 className="mt-4 font-display text-4xl font-semibold leading-[1.08] tracking-[-0.04em] text-emerald-950 sm:text-6xl">
-                  Commencer simple. Construire grand.
-                </h2>
-              </div>
-              <p className="max-w-2xl text-base leading-7 text-stone-600 sm:text-lg">
-                La marketplace est le premier pont. Demain, Économia réunira contenu, formation, communauté et outils professionnels dans un même écosystème africain.
-              </p>
-            </div>
-
-            <div className="grid divide-y divide-stone-300 sm:grid-cols-2 sm:divide-x sm:[&>*:nth-child(odd)]:border-l-0 lg:grid-cols-5 lg:divide-y-0 lg:[&>*]:border-l lg:[&>*:first-child]:border-l-0">
-              {[
-                ["01", "Marketplace", "Vendre et trouver localement"],
-                ["02", "Media", "S'inspirer par des histoires utiles"],
-                ["03", "Academy", "Développer des compétences"],
-                ["04", "Community", "Créer des collaborations"],
-                ["05", "Services", "Piloter son activité"],
-              ].map(([number, title, description], index) => (
-                <motion.div
-                  key={title}
-                  initial={{ opacity: 0, y: 16 }}
-                  whileInView={{ opacity: 1, y: 0 }}
-                  viewport={{ once: true }}
-                  transition={{ delay: index * 0.08 }}
-                  className="px-0 py-7 sm:px-6 sm:first:pl-0 lg:py-10"
-                >
-                  <span className="font-display text-sm font-semibold text-emerald-600">{number}</span>
-                  <h3 className="mt-6 font-display text-2xl font-semibold text-emerald-950">{title}</h3>
-                  <p className="mt-2 text-sm leading-6 text-stone-500">{description}</p>
-                </motion.div>
-              ))}
-            </div>
-          </div>
-        </section>
-
-        <PlatformStatsBanner stats={platformStats} />
-
-        <ActorsShowcase />
-
-        <TestimonialsSection testimonials={testimonials} />
-
-        <JoinSplitCTA
-          totalUsers={platformStats.totalUsers}
-          onBuyerClick={() => setAuthOpen(true)}
-          onSellerClick={() => setAuthOpen(true)}
-        />
-      </main>
+      <Routes>
+        <Route path="/" element={<HomePage
+          userName={userName}
+          userVerified={userVerified}
+          query={query}
+          onQueryChange={setQuery}
+          location={location}
+          onLocationChange={setLocation}
+          onSearch={() => void runAiSearch()}
+          aiSearching={aiSearching}
+          filteredProducts={filteredProducts}
+          allProducts={products}
+          favorites={favorites}
+          favoritesOnly={favoritesOnly}
+          onToggleFavoritesOnly={() => setFavoritesOnly((current) => !current)}
+          onToggleFavorite={toggleFavorite}
+          category={category}
+          onSelectCategory={(value) => { setCategory(value); setFavoritesOnly(false); }}
+          onClearFilters={() => { setQuery(""); setLocation("Toutes les villes"); setCategory("Tous"); setFavoritesOnly(false); setPriceMax(null); }}
+          onOpenProduct={setSelectedProduct}
+          platformStats={platformStats}
+          testimonials={testimonials}
+          onPublish={handlePublishClick}
+          onVideoPublish={handleVideoPublishClick}
+          onOpenMessages={() => openMessages()}
+          onOpenBusinessSpace={() => setBusinessSpaceOpen(true)}
+          onOpenListingById={openListingById}
+          onOpenBusinessProfile={setViewingProfileId}
+          onRequestAuth={() => setAuthOpen(true)}
+        />} />
+        <Route path="/opportunites" element={<OpportunitesPage
+          isAuthenticated={Boolean(userName)}
+          onRequireAuth={() => setAuthOpen(true)}
+          onOpenProfile={setViewingProfileId}
+          videos={educationalVideos}
+          onOpenVideo={setSelectedVideo}
+          onPublishVideo={handleVideoPublishClick}
+        />} />
+        <Route path="/savoir-faire" element={<SavoirFairePage
+          videos={educationalVideos}
+          onOpenVideo={setSelectedVideo}
+          onPublishVideo={handleVideoPublishClick}
+        />} />
+        <Route path="/videos" element={<Navigate to="/savoir-faire" replace />} />
+        <Route path="/publier" element={<PublierPage
+          isAuthenticated={Boolean(userName)}
+          onRequireAuth={() => setAuthOpen(true)}
+          onPublishListing={handlePublishClick}
+          onPublishOpportunity={() => setOpportunityComposerOpen(true)}
+          onPublishVideo={handleVideoPublishClick}
+          onOpenBusinessSpace={() => setBusinessSpaceOpen(true)}
+          onStoryPublished={() => showToast("Votre story est en ligne pour 24 heures.")}
+        />} />
+        <Route path="/messages" element={<MessagesPage
+          context={messageContext}
+          onSent={() => showToast("Message envoyé.")}
+        />} />
+        <Route path="/profil" element={<ProfilPage
+          userName={userName}
+          userVerified={userVerified}
+          verificationStatus={verificationStatus}
+          orders={orders}
+          products={products}
+          onRequireAuth={() => setAuthOpen(true)}
+          onPublish={() => navigate("/publier")}
+          onEditProfile={() => setBusinessSpaceOpen(true)}
+          onRequestVerification={async (note) => {
+            if (isSupabaseConfigured) await requestProfessionalVerification(note);
+            setVerificationStatus("pending");
+            showToast("Votre demande de certification a été envoyée.");
+          }}
+          onLogout={async () => {
+            if (isSupabaseConfigured) await signOutMember();
+            setUserName("");
+            setUserVerified(false);
+            setVerificationStatus(undefined);
+            showToast("Vous êtes déconnecté.", "neutral");
+            navigate("/");
+          }}
+        />} />
+        <Route path="*" element={<Navigate to="/" replace />} />
+      </Routes>
 
       <footer className="bg-[#062f23] pb-28 pt-16 text-white sm:pb-10">
         <div className="mx-auto max-w-[1600px] px-4 sm:px-6 md:px-8 xl:px-12">
@@ -5278,33 +3487,42 @@ export default function App() {
         </div>
       </footer>
 
-      <nav className="fixed inset-x-2 bottom-[max(0.5rem,env(safe-area-inset-bottom))] z-40 grid grid-cols-5 rounded-2xl border border-stone-200 bg-white/95 px-1.5 py-2 shadow-2xl backdrop-blur min-[360px]:inset-x-3 min-[360px]:px-2 sm:hidden" aria-label="Navigation mobile">
-        {[
-          { label: "Accueil", icon: Home, action: () => window.scrollTo({ top: 0, behavior: "smooth" }) },
-          {
-            label: "Explorer",
-            icon: Search,
-            action: () => {
-              setFavoritesOnly(false);
-              scrollToMarketplace();
-            },
-          },
-          { label: "Publier", icon: Plus, action: handlePublishClick, primary: true },
-          { label: "Messages", icon: MessageCircle, action: () => openMessages() },
-          { label: "Profil", icon: CircleUserRound, action: handleProfileClick },
-        ].map(({ label, icon: Icon, action, primary }) => (
-          <button
-            key={label}
-            type="button"
-            onClick={action}
-            className={`flex flex-col items-center justify-center gap-1 rounded-xl py-1.5 text-[10px] font-bold ${
-              primary ? "bg-emerald-950 text-white" : "text-stone-500"
-            }`}
-          >
-            <Icon size={primary ? 21 : 19} />
-            {label}
-          </button>
-        ))}
+      {/* Barre de navigation principale — 5 destinations, « Publier » central et proéminent */}
+      <nav className="fixed inset-x-2 bottom-[max(0.5rem,env(safe-area-inset-bottom))] z-40 sm:hidden" aria-label="Navigation principale">
+        <div className="mx-auto grid max-w-lg grid-cols-5 items-end rounded-2xl border border-stone-200 bg-white/95 px-1.5 pb-1.5 pt-1.5 shadow-2xl shadow-emerald-950/10 backdrop-blur">
+          {([
+            { to: "/", label: "Accueil", icon: Home },
+            { to: "/opportunites", label: "Opportunités", icon: TrendingUp },
+            { to: "/publier", label: "Publier", icon: Plus, primary: true },
+            { to: "/savoir-faire", label: "Savoir-Faire", icon: Film },
+            { to: "/messages", label: "Messages", icon: MessageCircle },
+          ] as { to: string; label: string; icon: LucideIcon; primary?: boolean }[]).map(({ to, label, icon: Icon, primary }) => (
+            primary ? (
+              <NavLink key={to} to={to} className="group flex flex-col items-center justify-end outline-none" aria-label="Publier">
+                <span className="-mt-8 grid h-14 w-14 place-items-center rounded-full bg-lime-300 text-emerald-950 shadow-lg shadow-lime-300/50 ring-4 ring-[#f7f5ed] transition duration-200 group-hover:scale-105 group-active:scale-95">
+                  <Plus size={26} strokeWidth={2.6} />
+                </span>
+                <span className="mt-1 text-[9px] font-black uppercase tracking-wide text-emerald-950">Publier</span>
+              </NavLink>
+            ) : (
+              <NavLink
+                key={to}
+                to={to}
+                end={to === "/"}
+                className={({ isActive }) => `flex flex-col items-center justify-center gap-0.5 rounded-xl py-1.5 outline-none transition ${isActive ? "text-emerald-900" : "text-stone-400 hover:text-stone-600"}`}
+              >
+                {({ isActive }) => (
+                  <>
+                    <span className={`grid h-8 w-12 place-items-center rounded-full transition-colors ${isActive ? "bg-emerald-950 text-lime-300" : "bg-transparent"}`}>
+                      <Icon size={19} strokeWidth={isActive ? 2.4 : 2} />
+                    </span>
+                    <span className="text-[8.5px] font-black uppercase leading-none tracking-wide min-[380px]:text-[9px]">{label}</span>
+                  </>
+                )}
+              </NavLink>
+            )
+          ))}
+        </div>
       </nav>
 
       {!aiOpen && (
@@ -5452,15 +3670,6 @@ export default function App() {
             }}
           />
         )}
-        {messagesOpen && (
-          <MessagesModal
-            key={messageContext?.listingId || messageContext?.sellerName || "messages"}
-            onClose={() => setMessagesOpen(false)}
-            initialListingId={messageContext?.listingId}
-            initialSellerName={messageContext?.sellerName}
-            onSent={() => showToast("Message envoyé.")}
-          />
-        )}
         {videoPublishOpen && (
           <PublishEducationalVideoModal
             onClose={() => setVideoPublishOpen(false)}
@@ -5483,10 +3692,9 @@ export default function App() {
                 savedInDatabase = true;
               }
               setEducationalVideos((current) => [{ ...video, databaseId, videoUrl, uploadFile: undefined }, ...current]);
-              setVideoCategory("Toutes");
-              setVideoPublishOpen(false);
+                setVideoPublishOpen(false);
               showToast(savedInDatabase ? "Vidéo enregistrée et envoyée à la modération." : "Vidéo ajoutée en mode démonstration.");
-              window.setTimeout(() => document.getElementById("media")?.scrollIntoView({ behavior: "smooth" }), 50);
+              navigate("/savoir-faire");
             }}
           />
         )}
@@ -5495,33 +3703,6 @@ export default function App() {
           <NotificationsModal
             onClose={() => setNotificationsOpen(false)}
             onChanged={() => setUnreadNotifications(0)}
-          />
-        )}
-        {profileOpen && (
-          <ProfileModal
-            userName={userName}
-            userVerified={userVerified}
-            verificationStatus={verificationStatus}
-            orders={orders}
-            products={products}
-            onClose={() => setProfileOpen(false)}
-            onPublish={() => {
-              setProfileOpen(false);
-              setPublishOpen(true);
-            }}
-            onRequestVerification={async (note) => {
-              if (isSupabaseConfigured) await requestProfessionalVerification(note);
-              setVerificationStatus("pending");
-              showToast("Votre demande de certification a été envoyée.");
-            }}
-            onLogout={async () => {
-              if (isSupabaseConfigured) await signOutMember();
-              setUserName("");
-              setUserVerified(false);
-              setVerificationStatus(undefined);
-              setProfileOpen(false);
-              showToast("Vous êtes déconnecté.", "neutral");
-            }}
           />
         )}
         {adminAccessOpen && (
@@ -5535,7 +3716,6 @@ export default function App() {
                   fetchVerificationRequests(),
                 ]);
                 void fetchAdminStories().then(setAdminStories).catch(() => setAdminStories([]));
-                const allowedCategories: Category[] = ["Agriculture", "Artisanat", "Mode", "Maison", "Services"];
                 const listingStatus = (status?: string): Product["status"] => status === "published" ? "Publié" : status === "hidden" ? "Masqué" : "En attente";
                 const videoStatus = (status?: string): EducationalVideo["status"] => status === "published" ? "Publié" : status === "hidden" ? "Masqué" : "En attente";
                 setProducts(databaseListings.map((listing, index) => ({
@@ -5570,6 +3750,15 @@ export default function App() {
           />
         )}
         {businessSpaceOpen && <BusinessSpaceModal onClose={() => setBusinessSpaceOpen(false)} />}
+        {opportunityComposerOpen && (
+          <OpportunityComposer
+            onClose={() => setOpportunityComposerOpen(false)}
+            onCreated={() => {
+              setOpportunityComposerOpen(false);
+              showToast("Votre opportunité est en ligne. La communauté peut désormais la voir.");
+            }}
+          />
+        )}
         {businessDirectoryOpen && (
           <BusinessDirectoryModal
             onClose={() => setBusinessDirectoryOpen(false)}
@@ -5588,7 +3777,6 @@ export default function App() {
               if (alreadyLoaded) { setSelectedProduct(alreadyLoaded); return; }
               void fetchPublicListingById(listingId).then((listing) => {
                 if (!listing) return;
-                const allowedCategories: Category[] = ["Agriculture", "Artisanat", "Mode", "Maison", "Services"];
                 const product: Product = {
                   id: Date.now(), databaseId: listing.id, title: listing.title,
                   category: allowedCategories.includes(listing.category as Category) ? listing.category as Category : "Services",
