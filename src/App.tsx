@@ -136,6 +136,7 @@ import { ScrollProgress } from "./components/ScrollProgress";
 import { GlobalSearch } from "./components/GlobalSearch";
 import { AdminAccessModal } from "./components/AdminAccessModal";
 import { AdminSessionBar } from "./components/AdminSessionBar";
+import { ModerationPanel } from "./components/ModerationPanel";
 import { currentAssuranceLevel, heartbeatAdminSession, readStoredAdminSession, closeAdminSession, fetchMyAdminRoles, signOutAdmin, type AdminRole, type AdminSessionInfo } from "./lib/adminSecurity";
 import { LanguageToggle } from "./components/LanguageToggle";
 import { useLanguage } from "./lib/i18n";
@@ -3220,6 +3221,7 @@ export default function App() {
         {adminSession && (
           <AdminSessionBar roles={adminRoles} session={adminSession} onExpired={handleAdminExpired} onLogout={handleAdminLogout} />
         )}
+        <ModerationPanel onNotify={showToast} />
         <AdminDashboard
         products={products}
         videos={educationalVideos}

@@ -778,12 +778,14 @@ export async function adminUpdateVideoStatus(id: string, status: "published" | "
   if (!supabase) throw new Error("Supabase n'est pas configuré.");
   const { error } = await supabase.from("educational_videos").update({ status, published_at: status === "published" ? new Date().toISOString() : null }).eq("id", id);
   if (error) throw error;
+  await logAdminAction("video_status_update", "video", id, { status });
 }
 
 export async function adminDeleteVideo(id: string) {
   if (!supabase) throw new Error("Supabase n'est pas configuré.");
   const { error } = await supabase.from("educational_videos").delete().eq("id", id);
   if (error) throw error;
+  await logAdminAction("video_delete", "video", id);
 }
 
 export async function createEducationalVideo(input: {

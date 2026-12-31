@@ -197,6 +197,12 @@ export async function adminUpdateStoryStatus(id: string, status: "published" | "
   const client = requireSupabase();
   const { error } = await client.from("stories").update({ status }).eq("id", id);
   if (error) throw error;
+  try {
+    const { logAdminAction } = await import("./adminSecurity");
+    await logAdminAction("story_status_update", "story", id, { status });
+  } catch {
+    // le journal ne doit pas bloquer la modération
+  }
 }
 
 /**
