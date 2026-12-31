@@ -1,5 +1,6 @@
 import { isSupabaseConfigured, supabase } from "./supabase";
 import { logAdminAction } from "./adminSecurity";
+import { fetchAutoPublishListings } from "./settings";
 
 const requireSupabase = () => {
   if (!supabase) throw new Error("Supabase n'est pas configuré.");
@@ -699,11 +700,14 @@ export async function createDatabaseListing(input: {
   availability?: string;
   imageUrl?: string;
   imageUrls?: string[];
-}) {
+}): Promise<{ id: string; isPublished: boolean }> {
   if (!supabase) throw new Error("Supabase n'est pas configuré.");
   const { data: userData } = await supabase.auth.getUser();
   if (!userData.user) throw new Error("Confirmez votre e-mail puis reconnectez-vous pour enregistrer l'offre dans la base.");
 
+  // « Publication directe » (réglage admin) : visible immédiatement, sinon validation préalable.
+  // Le réglage est lu en public (get_public_settings) — l'admin peut le basculer à tout moment.
+  const autoPublish = await fetchAutoPublishListings().catch(() => false);
   const { data: category, error: categoryError } = await supabase
     .from("categories")
     .select("id")
@@ -731,7 +735,8 @@ export async function createDatabaseListing(input: {
       price: input.price,
       city: input.city,
       availability_text: input.availability,
-      status: "pending",
+      status: autoPublish ? "published" : "pending",
+      published_at: autoPublish ? new Date().toISOString() : null,
     })
     .select("id")
     .single();
@@ -753,7 +758,7 @@ export async function createDatabaseListing(input: {
     if (imageError) throw imageError;
   }
 
-  return listing.id as string;
+  return { id: listing.id as string, isPublished: autoPublish };
 }
 
 export async function fetchEducationalVideos(): Promise<DatabaseEducationalVideo[]> {

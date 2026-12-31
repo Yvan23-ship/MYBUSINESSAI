@@ -145,6 +145,7 @@ import { GlobalSearch } from "./components/GlobalSearch";
 import { AdminAccessModal } from "./components/AdminAccessModal";
 import { AdminSessionBar } from "./components/AdminSessionBar";
 import { ModerationPanel } from "./components/ModerationPanel";
+import { PlatformSettingsPanel } from "./components/PlatformSettingsPanel";
 import { TreasuryPanel } from "./components/TreasuryPanel";
 import { AnalyticsPanel } from "./components/AnalyticsPanel";
 import { SupportPanel } from "./components/SupportPanel";
@@ -1264,7 +1265,7 @@ function AdminDashboard({
   onResolveReport: (id: number) => void;
 }) {
   const { t } = useLanguage();
-  const [tab, setTab] = useState<"overview" | "products" | "videos" | "stories" | "users" | "verification" | "reports" | "disputes" | "payments">("overview");
+  const [tab, setTab] = useState<"overview" | "products" | "videos" | "stories" | "users" | "verification" | "reports" | "disputes" | "payments" | "settings">("overview");
   const [createUserOpen, setCreateUserOpen] = useState(false);
   const [rejectingId, setRejectingId] = useState<string | null>(null);
   const [rejectReason, setRejectReason] = useState("");
@@ -1308,6 +1309,7 @@ function AdminDashboard({
     { value: "reports" as const, label: "Signalements", icon: Flag },
     { value: "disputes" as const, label: "Litiges", icon: ShieldCheck },
     { value: "payments" as const, label: "Paiements MoMo", icon: Wallet },
+    { value: "settings" as const, label: "Réglages", icon: Settings },
   ];
   const metrics: { label: string; value: number; icon: LucideIcon; note: string }[] = [
     { label: "Utilisateurs", value: users.length, icon: Users, note: `${users.filter((user) => user.verified).length} membres vérifiés` },
@@ -1624,6 +1626,7 @@ function AdminDashboard({
 
           {tab === "disputes" && <AdminDisputesPanel />}
           {tab === "payments" && <AdminPaymentsPanel />}
+          {tab === "settings" && <PlatformSettingsPanel />}
         </main>
       </div>
       <AnimatePresence>{createUserOpen && <CreateCertifiedUserModal onClose={() => setCreateUserOpen(false)} onCreate={async (input) => { await onCreateCertifiedUser(input); setCreateUserOpen(false); }} />}</AnimatePresence>
@@ -4015,9 +4018,10 @@ export default function App() {
               let imageUrl = product.image;
               let savedInDatabase = false;
               let databaseId: string | undefined;
+              let listingPublished = false;
               if (isSupabaseConfigured) {
                 try {
-                  let galleryUrls: string[] | undefined;
+              let galleryUrls: string[] | undefined;
                   if (product.uploadFiles && product.uploadFiles.length) {
                     galleryUrls = [];
                     for (const photoFile of product.uploadFiles.slice(0, 8)) {
@@ -4027,7 +4031,7 @@ export default function App() {
                   } else if (product.uploadFile) {
                     imageUrl = await uploadPublicImage("listings", product.uploadFile);
                   }
-                  databaseId = await createDatabaseListing({
+                  const created = await createDatabaseListing({
                     title: product.title,
                     category: product.category,
                     price: product.price,
@@ -4037,16 +4041,18 @@ export default function App() {
                     imageUrl,
                     imageUrls: galleryUrls,
                   });
+                  databaseId = created.id;
+                  listingPublished = created.isPublished;
                   savedInDatabase = true;
                 } catch (error) {
                   showToast(error instanceof Error ? error.message : "L'offre n'a pas pu être enregistrée dans Supabase.", "neutral");
                 }
               }
-              setProducts((current) => [{ ...product, databaseId, image: imageUrl, photos: product.photos && product.photos.length ? product.photos : imageUrl ? [imageUrl] : undefined, uploadFiles: undefined, uploadFile: undefined }, ...current]);
+              setProducts((current) => [{ ...product, databaseId, status: savedInDatabase ? (listingPublished ? "Publié" : "En attente") : product.status, image: imageUrl, photos: product.photos && product.photos.length ? product.photos : imageUrl ? [imageUrl] : undefined, uploadFiles: undefined, uploadFile: undefined }, ...current]);
               setPublishOpen(false);
               setCategory("Tous");
               setFavoritesOnly(false);
-              if (!isSupabaseConfigured || savedInDatabase) showToast(savedInDatabase ? "Votre offre est publiée et visible par tous. L'administration peut la masquer si elle est hors sujet." : "Votre offre est publiée en mode démonstration.", "success", true);
+              if (!isSupabaseConfigured || savedInDatabase) showToast(savedInDatabase ? (listingPublished ? "Votre offre est publiée et visible par tous. L'administration peut la masquer si elle est hors sujet." : "Votre offre est envoyée à l'administration — elle sera visible dès validation.") : "Votre offre est publiée en mode démonstration.", "success", true);
               scrollToMarketplace();
             }}
           />
