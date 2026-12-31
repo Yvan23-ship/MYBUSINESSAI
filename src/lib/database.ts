@@ -857,3 +857,47 @@ export async function uploadVideoFile(file: File) {
 }
 
 export { isSupabaseConfigured };
+// Publication du feed communauté : une publication + la page entreprise qui l'a émise.
+// Lecture publique (RLS : la page entreprise doit être active).
+export type CommunityPost = BusinessPost & {
+  businessId: string;
+  businessName: string;
+  businessSector: string | null;
+  businessCity: string | null;
+  businessLogoUrl: string | null;
+  businessOwnerId: string;
+  businessVerified: boolean;
+};
+
+export async function fetchRecentCommunityPosts(limit = 12): Promise<CommunityPost[]> {
+  if (!supabase) return [];
+  const { data, error } = await supabase
+    .from("business_posts")
+    .select("id, content, media_url, media_type, created_at, business_id, author:profiles!business_posts_author_id_fkey(display_name), comments:business_post_comments(count), business:businesses!business_posts_business_id_fkey(owner_id, name, sector, city, logo_url, is_verified, is_active)")
+    .order("created_at", { ascending: false })
+    .limit(limit);
+  if (error) throw error;
+
+  return (data ?? [])
+    .map((row: any): CommunityPost | null => {
+      const business = row.business;
+      if (!business || business.is_active === false) return null;
+      return {
+        id: row.id,
+        content: row.content,
+        mediaUrl: row.media_url,
+        mediaType: row.media_type,
+        createdAt: row.created_at,
+        authorName: row.author?.display_name ?? "Entreprise",
+        commentsCount: row.comments?.[0]?.count ?? 0,
+        businessId: row.business_id,
+        businessName: business.name ?? "Entreprise",
+        businessSector: business.sector ?? null,
+        businessCity: business.city ?? null,
+        businessLogoUrl: business.logo_url ?? null,
+        businessOwnerId: business.owner_id,
+        businessVerified: Boolean(business.is_verified),
+      };
+    })
+    .filter((post): post is CommunityPost => post !== null);
+}

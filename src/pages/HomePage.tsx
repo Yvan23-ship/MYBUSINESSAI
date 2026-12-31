@@ -23,6 +23,7 @@ import {
   SlidersHorizontal,
 } from "lucide-react";
 import { StoriesBar } from "../components/Stories";
+import { CommunityFeed } from "../components/CommunityFeed";
 import { AnimatedCounter } from "../components/AnimatedCounter";
 import { categories, categoryIcons, formatPrice, type Category, type Product } from "../lib/marketplace";
 import { fetchOpportunities, opportunityTypeLabel, type Opportunity } from "../lib/opportunities";
@@ -387,6 +388,7 @@ export type HomePageProps = {
   onOpenBusinessSpace: () => void;
   onOpenListingById: (listingId: string) => void;
   onOpenBusinessProfile: (ownerId: string) => void;
+  onShareBusiness?: (ownerId: string, name: string) => void;
   onRequestAuth: () => void;
 };
 
@@ -419,6 +421,7 @@ export function HomePage({
   onOpenBusinessSpace,
   onOpenListingById,
   onOpenBusinessProfile,
+  onShareBusiness,
   onRequestAuth,
 }: HomePageProps) {
   const navigate = useNavigate();
@@ -665,8 +668,14 @@ onClick={onClearFilters}
 
         <section className="pt-16 sm:pt-20">
           <div className="mx-auto max-w-[1600px] px-4 sm:px-6 md:px-8 xl:px-12">
-            <p className="text-xs font-black uppercase tracking-[0.22em] text-emerald-700">Publications &amp; actualités</p>
-            <h2 className="mt-2 max-w-2xl font-display text-3xl font-semibold tracking-[-0.03em] text-emerald-950 sm:text-4xl">La communauté publie, partage et grandit.</h2>
+            <div className="flex items-end justify-between gap-4">
+              <div>
+                <p className="text-xs font-black uppercase tracking-[0.22em] text-emerald-700">Publications &amp; actualités</p>
+                <h2 className="mt-2 max-w-2xl font-display text-3xl font-semibold tracking-[-0.03em] text-emerald-950 sm:text-4xl">La communauté publie, partage et grandit.</h2>
+              </div>
+              <p className="hidden max-w-[11rem] text-right text-[11px] font-semibold leading-4 text-stone-400 sm:block">Les dernières nouvelles des pages entreprises</p>
+            </div>
+            <CommunityFeed onOpenBusiness={onOpenBusinessProfile} onShareBusiness={onShareBusiness} onPublish={onPublish} />
           </div>
         </section>
 

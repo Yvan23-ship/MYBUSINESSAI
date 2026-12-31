@@ -24,6 +24,18 @@ export function StoriesBar({ onOpenListing, onOpenBusiness }: {
   const [activeIndex, setActiveIndex] = useState<number | null>(null);
   const [showComposer, setShowComposer] = useState(false);
   const [loading, setLoading] = useState(true);
+  // Stories déjà vues sur cet appareil (anneau gris) — façon Instagram.
+  const [seenIds, setSeenIds] = useState<string[]>(() => {
+    try { return JSON.parse(localStorage.getItem("economia-seen-stories") ?? "[]"); } catch { return []; }
+  });
+  const markSeen = (id: string) => {
+    setSeenIds((current) => {
+      if (current.includes(id)) return current;
+      const next = [...current, id].slice(-300);
+      try { localStorage.setItem("economia-seen-stories", JSON.stringify(next)); } catch { /* quota */ }
+      return next;
+    });
+  };
 
   const load = () => {
     setLoading(true);
@@ -54,14 +66,16 @@ export function StoriesBar({ onOpenListing, onOpenBusiness }: {
     <>
       <div className="flex items-center gap-3 overflow-x-auto pb-2">
         <CreateStoryButton onClick={() => setShowComposer(true)} />
-        {stories.map((story, index) => (
+        {stories.map((story, index) => {
+          const unseen = !seenIds.includes(story.id);
+          return (
           <button
             key={story.id}
             type="button"
             onClick={() => setActiveIndex(index)}
             className="group w-[76px] shrink-0 text-center"
           >
-            <span className="mx-auto block h-[68px] w-[68px] rounded-full bg-[linear-gradient(135deg,#bef264,#047857,#f59e0b)] p-[2.5px] shadow-md shadow-emerald-900/20 transition duration-300 group-hover:scale-105 group-hover:shadow-lg">
+            <span className={`mx-auto block h-[68px] w-[68px] rounded-full p-[2.5px] shadow-md transition duration-300 group-hover:scale-105 group-hover:shadow-lg ${unseen ? "bg-[linear-gradient(135deg,#bef264,#047857,#f59e0b)] shadow-emerald-900/20" : "bg-stone-300 shadow-stone-400/20"}`}>
               <span className="block h-full w-full rounded-full border-2 border-white bg-white p-0.5">
                 {story.mediaType === "image" ? (
                   <img src={story.mediaUrl} alt={story.title} className="h-full w-full rounded-full object-cover" />
@@ -70,9 +84,10 @@ export function StoriesBar({ onOpenListing, onOpenBusiness }: {
                 )}
               </span>
             </span>
-            <span className="mt-2 block truncate text-[11px] font-bold text-stone-600">{story.authorName}</span>
+            <span className={`mt-2 block truncate text-[11px] font-bold ${unseen ? "text-stone-700" : "text-stone-400"}`}>{story.authorName}</span>
           </button>
-        ))}
+          );
+        })}
       </div>
 
       {activeIndex !== null && (
@@ -82,6 +97,7 @@ export function StoriesBar({ onOpenListing, onOpenBusiness }: {
           onClose={() => setActiveIndex(null)}
           onOpenListing={onOpenListing}
           onOpenBusiness={onOpenBusiness}
+          onViewed={markSeen}
         />
       )}
 
@@ -110,12 +126,13 @@ function CreateStoryButton({ onClick }: { onClick: () => void }) {
 // lien direct vers le produit ou la page associée (règle du document : jamais
 // de story flottante sans contexte commercial).
 // ------------------------------------------------------------------
-function StoryViewer({ stories, startIndex, onClose, onOpenListing, onOpenBusiness }: {
+function StoryViewer({ stories, startIndex, onClose, onOpenListing, onOpenBusiness, onViewed }: {
   stories: Story[];
   startIndex: number;
   onClose: () => void;
   onOpenListing: (listingId: string) => void;
   onOpenBusiness: (businessId: string) => void;
+  onViewed?: (storyId: string) => void;
 }) {
   const [index, setIndex] = useState(startIndex);
   const [progress, setProgress] = useState(0);
@@ -133,6 +150,7 @@ function StoryViewer({ stories, startIndex, onClose, onOpenListing, onOpenBusine
   useEffect(() => {
     if (!story) return;
     registerStoryView(story.id).catch(() => {});
+    onViewed?.(story.id);
 
     if (story.mediaType === "video") return; // la vidéo pilote elle-même son avancement (onEnded)
 

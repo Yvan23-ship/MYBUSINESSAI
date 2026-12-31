@@ -117,8 +117,6 @@ import {
   fetchBusinessPosts,
   createBusinessPost,
   deleteBusinessPost,
-  fetchPostComments,
-  addPostComment,
   uploadBusinessMedia,
   fetchBusinessDirectory,
   type PlatformStats,
@@ -126,9 +124,9 @@ import {
   type BusinessProfile,
   type BusinessStats,
   type BusinessPost,
-  type BusinessPostComment,
   type DirectoryBusiness,
 } from "./lib/database";
+import { BusinessPostCard } from "./components/BusinessPostCard";
 
 // Le type Notification local a été retiré : les notifications viennent désormais
 // systématiquement de la table Supabase notifications (voir NotificationRow, lib/notifications.ts).
@@ -1873,79 +1871,6 @@ function VideoPlayerModal({ video, onClose, onShare }: { video: EducationalVideo
 // ------------------------------------------------------------------
 
 // Une publication (photo/vidéo) avec ses commentaires, dépliables au clic.
-function BusinessPostCard({ post, canDelete, onDeleted }: { post: BusinessPost; canDelete: boolean; onDeleted: () => void }) {
-  const [commentsOpen, setCommentsOpen] = useState(false);
-  const [comments, setComments] = useState<BusinessPostComment[]>([]);
-  const [loadingComments, setLoadingComments] = useState(false);
-  const [draft, setDraft] = useState("");
-  const [posting, setPosting] = useState(false);
-
-  const openComments = () => {
-    setCommentsOpen((current) => !current);
-    if (!commentsOpen && !comments.length) {
-      setLoadingComments(true);
-      fetchPostComments(post.id).then(setComments).finally(() => setLoadingComments(false));
-    }
-  };
-
-  const submitComment = async () => {
-    if (!draft.trim()) return;
-    setPosting(true);
-    try {
-      await addPostComment(post.id, draft.trim());
-      setDraft("");
-      const refreshed = await fetchPostComments(post.id);
-      setComments(refreshed);
-    } catch {
-      // Échec silencieux ici : le champ reste rempli, l'utilisateur peut réessayer.
-    } finally {
-      setPosting(false);
-    }
-  };
-
-  return (
-    <div className="rounded-2xl border border-stone-200 bg-white p-4">
-      <div className="flex items-start justify-between gap-2">
-        <div>
-          <p className="text-sm font-bold text-stone-900">{post.authorName}</p>
-          <p className="text-[11px] text-stone-400">{new Date(post.createdAt).toLocaleString("fr-FR")}</p>
-        </div>
-        {canDelete && (
-          <button onClick={onDeleted} className="grid h-8 w-8 place-items-center rounded-full text-stone-400 hover:bg-rose-50 hover:text-rose-700" aria-label="Supprimer">
-            <Trash2 size={15} />
-          </button>
-        )}
-      </div>
-      {post.content && <p className="mt-3 text-sm leading-6 text-stone-700">{post.content}</p>}
-      {post.mediaUrl && post.mediaType === "image" && <img src={post.mediaUrl} alt="" className="mt-3 max-h-96 w-full rounded-xl object-cover" />}
-      {post.mediaUrl && post.mediaType === "video" && <video src={post.mediaUrl} controls playsInline className="mt-3 max-h-96 w-full rounded-xl bg-black" />}
-
-      <button onClick={openComments} className="mt-3 flex items-center gap-1.5 text-xs font-bold text-stone-500 hover:text-emerald-800">
-        <MessageCircle size={14} /> {post.commentsCount > 0 ? `${post.commentsCount} commentaire${post.commentsCount > 1 ? "s" : ""}` : "Commenter"}
-      </button>
-
-      {commentsOpen && (
-        <div className="mt-3 space-y-3 border-t border-stone-100 pt-3">
-          {loadingComments ? (
-            <LoaderCircle size={16} className="animate-spin text-stone-400" />
-          ) : (
-            comments.map((comment) => (
-              <div key={comment.id} className="rounded-xl bg-stone-50 px-3 py-2">
-                <p className="text-xs font-bold text-stone-800">{comment.authorName}</p>
-                <p className="mt-0.5 text-sm text-stone-600">{comment.content}</p>
-              </div>
-            ))
-          )}
-          <div className="flex gap-2">
-            <input value={draft} onChange={(e) => setDraft(e.target.value)} placeholder="Écrire un commentaire..." className="min-w-0 flex-1 rounded-full border border-stone-200 px-3 py-2 text-xs outline-none focus:border-emerald-700" />
-            <button disabled={posting || !draft.trim()} onClick={submitComment} className="rounded-full bg-emerald-950 px-4 py-2 text-xs font-black text-white disabled:opacity-50">Envoyer</button>
-          </div>
-        </div>
-      )}
-    </div>
-  );
-}
-
 // Formulaire de nouvelle publication (texte + photo ou vidéo).
 function NewPostComposer({ businessId, onPosted }: { businessId: string; onPosted: () => void }) {
   const [content, setContent] = useState("");
@@ -2881,6 +2806,7 @@ export default function App() {
     const params = new URLSearchParams(window.location.search);
     const offerKey = params.get("offre");
     const videoKey = params.get("video");
+    const pageKey = params.get("page");
 
     if (offerKey) {
       const localProduct = initialProducts.find((product) => String(product.id) === offerKey);
@@ -2915,6 +2841,9 @@ export default function App() {
           setSelectedVideo(educationalVideo);
         }).catch(() => showToast("Cette vidéo n'est pas disponible ou attend encore sa validation.", "neutral"));
       }
+    } else if (pageKey) {
+      // Lien partagé vers une page entreprise publique (?page=<ownerId>)
+      setViewingProfileId(pageKey);
     }
   }, []);
 
@@ -3038,10 +2967,26 @@ export default function App() {
     }
   };
 
+  const shareBusiness = async (ownerId: string, name: string) => {
+    const url = new URL(window.location.origin + window.location.pathname);
+    url.searchParams.set("page", ownerId);
+    try {
+      if (navigator.share) await navigator.share({ title: `${name} · Économia`, text: `Découvrez la page de ${name} sur Économia.`, url: url.toString() });
+      else {
+        await navigator.clipboard.writeText(url.toString());
+        showToast("Lien copié. Vous pouvez maintenant le partager.");
+      }
+    } catch (error) {
+      if (error instanceof DOMException && error.name === "AbortError") return;
+      showToast("Impossible de partager automatiquement ce lien.", "neutral");
+    }
+  };
+
   const clearSharedRoute = () => {
     const url = new URL(window.location.href);
     url.searchParams.delete("offre");
     url.searchParams.delete("video");
+    url.searchParams.delete("page");
     window.history.replaceState({}, "", url.pathname + (url.search ? url.search : "") + url.hash);
   };
 
@@ -3398,6 +3343,7 @@ export default function App() {
           onOpenBusinessSpace={() => setBusinessSpaceOpen(true)}
           onOpenListingById={openListingById}
           onOpenBusinessProfile={setViewingProfileId}
+          onShareBusiness={(ownerId, name) => void shareBusiness(ownerId, name)}
           onRequestAuth={() => setAuthOpen(true)}
         />} />
         <Route path="/opportunites" element={<OpportunitesPage
@@ -3792,8 +3738,8 @@ export default function App() {
           <PublicProfileModal
             profileId={viewingProfileId}
             isOwnProfile={viewingProfileId === currentUserId}
-            onClose={() => setViewingProfileId(null)}
-            onEditPage={() => { setViewingProfileId(null); setBusinessSpaceOpen(true); }}
+            onClose={() => { setViewingProfileId(null); clearSharedRoute(); }}
+            onEditPage={() => { setViewingProfileId(null); clearSharedRoute(); setBusinessSpaceOpen(true); }}
             onOpenListing={(listingId) => {
               setViewingProfileId(null);
               const alreadyLoaded = products.find((item) => item.databaseId === listingId);
