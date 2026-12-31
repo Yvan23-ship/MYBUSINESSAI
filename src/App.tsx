@@ -11,6 +11,7 @@ import {
   Bot,
   Briefcase,
   Check,
+  CheckCircle2,
   ChevronDown,
   CircleUserRound,
   Copy,
@@ -47,6 +48,8 @@ import {
   UserCheck,
   Users,
   WandSparkles,
+  Wallet,
+  Smartphone,
   X,
 } from "lucide-react";
 import { askEconomiaAssistant, getOrCreateConversation, loadConversationMessages, saveConversationMessage, verifyListingDraft, extractSearchCriteria, type AiMessage, type ListingVerification } from "./lib/ai";
@@ -73,8 +76,19 @@ import {
 import { supabase } from "./lib/supabase";
 import {
   createOrder,
-  payOrder,
   fetchMyOrders,
+  createManualPayment,
+  claimManualPayment,
+  confirmManualPayment,
+  fetchManualPayments,
+  fetchPlatformSettings,
+  fetchAdminPayments,
+  adminValidatePayment,
+  adminRejectPayment,
+  savePlatformSettings,
+  manualPaymentStatusLabel,
+  type ManualPayment,
+  type AdminManualPayment,
   submitShipment,
   revealDeliveryCode,
   confirmDelivery,
@@ -718,11 +732,18 @@ function RealOrdersPanel({ role, onCountChange }: { role: "buyer" | "seller"; on
   const [disputeDraft, setDisputeDraft] = useState({ reason: "", description: "" });
   const [revealedCode, setRevealedCode] = useState<{ orderId: string; code: string } | null>(null);
   const [reviewDraft, setReviewDraft] = useState({ rating: 5, comment: "" });
+  const [payments, setPayments] = useState<Map<string, ManualPayment>>(new Map());
+  const [paymentModal, setPaymentModal] = useState<{ orderId: string; payment: ManualPayment | null } | null>(null);
 
   const refresh = () => {
     setLoading(true);
     fetchMyOrders(role)
-      .then((result) => { setOrders(result); onCountChange?.(result.length); })
+      .then(async (result) => {
+        setOrders(result);
+        onCountChange?.(result.length);
+        const map = await fetchManualPayments(result.map((order) => order.id)).catch(() => new Map<string, ManualPayment>());
+        setPayments(map);
+      })
       .catch((error) => setErrorMessage(error instanceof Error ? error.message : "Erreur de chargement."))
       .finally(() => setLoading(false));
   };
@@ -784,6 +805,49 @@ function RealOrdersPanel({ role, onCountChange }: { role: "buyer" | "seller"; on
               )}
 
               <DeliveryTrackingMap order={order} />
+
+              {(() => {
+                const payment = payments.get(order.id);
+                return (
+                  <div className="mt-3 flex flex-wrap items-center gap-2">
+                    {payment && (
+                      <span className="flex items-center gap-1.5 rounded-full border border-stone-200 bg-stone-50 px-3 py-2 font-mono text-[10px] font-black tracking-wider text-stone-500">
+                        <Smartphone size={12} /> {payment.reference}
+                      </span>
+                    )}
+                    {role === "buyer" && !payment && (
+                      <button onClick={() => setPaymentModal({ orderId: order.id, payment: null })} className="flex items-center gap-1.5 rounded-full bg-amber-400 px-4 py-2 text-[11px] font-black text-emerald-950">
+                        <Smartphone size={12} /> Payer par Mobile Money
+                      </button>
+                    )}
+                    {role === "buyer" && payment && (payment.status === "awaiting_payment" || payment.status === "rejected") && (
+                      <button onClick={() => setPaymentModal({ orderId: order.id, payment })} className="flex items-center gap-1.5 rounded-full bg-amber-400 px-4 py-2 text-[11px] font-black text-emerald-950">
+                        <Smartphone size={12} /> {payment.status === "rejected" ? "Paiement rejeté — réessayer" : "Finaliser le paiement MoMo"}
+                      </button>
+                    )}
+                    {role === "buyer" && payment?.status === "claimed_paid" && (
+                      <span className="flex items-center gap-1.5 rounded-full border border-sky-200 bg-sky-50 px-4 py-2 text-[11px] font-black text-sky-800">
+                        <LoaderCircle size={12} className="animate-spin" /> Paiement déclaré — en attente du vendeur
+                      </span>
+                    )}
+                    {role === "seller" && payment?.status === "claimed_paid" && (
+                      <button disabled={busy} onClick={() => runAction(order.id, () => confirmManualPayment(payment.id))} className="flex items-center gap-1.5 rounded-full bg-emerald-950 px-4 py-2 text-[11px] font-black text-white disabled:opacity-50">
+                        {busy ? <LoaderCircle size={12} className="animate-spin" /> : <Check size={12} />} J'ai reçu le paiement MoMo
+                      </button>
+                    )}
+                    {role === "seller" && payment?.status === "awaiting_payment" && (
+                      <span className="flex items-center gap-1.5 rounded-full border border-amber-200 bg-amber-50 px-4 py-2 text-[11px] font-black text-amber-800">
+                        En attente de paiement acheteur
+                      </span>
+                    )}
+                    {payment?.status === "seller_confirmed" && (
+                      <span className="flex items-center gap-1.5 rounded-full border border-emerald-200 bg-emerald-50 px-4 py-2 text-[11px] font-black text-emerald-800">
+                        <CheckCircle2 size={12} /> Paiement confirmé
+                      </span>
+                    )}
+                  </div>
+                );
+              })()}
 
               <div className="mt-3 flex flex-wrap gap-2">
                 {/* VENDEUR : ajouter les infos d'expédition */}
@@ -929,6 +993,342 @@ function RealOrdersPanel({ role, onCountChange }: { role: "buyer" | "seller"; on
                   </div>
                 </div>
               )}
+            </div>
+          );
+        })}
+      </div>
+      {paymentModal && (
+        <ManualPaymentModal
+          orderId={paymentModal.orderId}
+          initialPayment={paymentModal.payment}
+          onClose={() => setPaymentModal(null)}
+          onChanged={() => { setPaymentModal(null); refresh(); }}
+        />
+      )}
+    </div>
+  );
+}
+
+// Paiement Mobile Money semi-manuel (pré-financement) : affichage des consignes,
+// déclaration de paiement par l'acheteur. AUCUN argent ne transite par Économia —
+// le vendeur vérifie son compte MoMo et confirme lui-même la réception.
+function ManualPaymentModal({
+  orderId,
+  initialPayment,
+  onClose,
+  onChanged,
+}: {
+  orderId: string;
+  initialPayment: ManualPayment | null;
+  onClose: () => void;
+  onChanged: () => void;
+}) {
+  const [payment, setPayment] = useState<ManualPayment | null>(initialPayment);
+  const [settings, setSettings] = useState<Record<string, string>>({});
+  const [loading, setLoading] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [errorMessage, setErrorMessage] = useState("");
+  const [copied, setCopied] = useState(false);
+  const [claimDraft, setClaimDraft] = useState({ senderName: "", senderPhone: "", note: "" });
+
+  useEffect(() => {
+    let cancelled = false;
+    setLoading(true);
+    fetchPlatformSettings()
+      .then((result) => { if (!cancelled) setSettings(result); })
+      .catch(() => undefined)
+      .finally(() => { if (!cancelled) setLoading(false); });
+    return () => { cancelled = true; };
+  }, []);
+
+  const createPayment = async (method: ManualPayment["method"]) => {
+    setBusy(true);
+    setErrorMessage("");
+    try {
+      const created = await createManualPayment({ orderId, method });
+      setPayment(created);
+      onChanged();
+    } catch (error) {
+      setErrorMessage(error instanceof Error ? error.message : "Création du paiement impossible.");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const submitClaim = async () => {
+    if (!payment) return;
+    setBusy(true);
+    setErrorMessage("");
+    try {
+      await claimManualPayment(payment.id, claimDraft);
+      setPayment({ ...payment, status: "claimed_paid", senderName: claimDraft.senderName || null, senderPhone: claimDraft.senderPhone || null });
+      onChanged();
+    } catch (error) {
+      setErrorMessage(error instanceof Error ? error.message : "Déclaration impossible.");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const copyReference = async () => {
+    if (!payment) return;
+    try {
+      await navigator.clipboard.writeText(payment.reference);
+      setCopied(true);
+      window.setTimeout(() => setCopied(false), 1800);
+    } catch {
+      setCopied(false);
+    }
+  };
+
+  const momoNumber = payment?.method === "orange_money" ? settings.momo_orange_number : settings.momo_mtn_number;
+  const momoLabel = payment?.method === "orange_money" ? "Orange Money" : "MTN Mobile Money";
+
+  return (
+    <ModalShell onClose={onClose} label="Paiement Mobile Money">
+      <div className="p-6 pt-12 sm:p-8">
+        <p className="text-xs font-black uppercase tracking-[0.18em] text-emerald-700">Paiement sécurisé</p>
+        <h2 className="mt-2 font-display text-2xl font-semibold text-emerald-950">Réglez par Mobile Money</h2>
+        <p className="mt-1 text-xs leading-5 text-stone-500">Économia n'encaisse pas l'argent : vous payez le vendeur directement sur son compte MoMo, avec une référence unique pour tracer le paiement.</p>
+
+        {errorMessage && <p className="mt-3 rounded-xl bg-rose-50 px-3 py-2 text-xs font-bold text-rose-700">{errorMessage}</p>}
+
+        {/* ÉTAPE 1 — choix du moyen de paiement */}
+        {!payment && (
+          <div className="mt-6 grid gap-3 sm:grid-cols-2">
+            {([
+              { method: "mtn_momo" as const, label: "MTN Mobile Money", number: settings.momo_mtn_number },
+              { method: "orange_money" as const, label: "Orange Money", number: settings.momo_orange_number },
+            ]).map((option) => (
+              <button
+                key={option.method}
+                disabled={busy || loading}
+                onClick={() => void createPayment(option.method)}
+                className="rounded-2xl border border-stone-200 bg-white p-5 text-left transition hover:border-emerald-400 hover:shadow-md disabled:opacity-50"
+              >
+                <Smartphone size={22} className="text-emerald-800" />
+                <p className="mt-3 font-black text-stone-900">{option.label}</p>
+                <p className="mt-1 text-xs font-semibold text-stone-500">{option.number || "Numéro en cours de configuration par l'administration"}</p>
+              </button>
+            ))}
+          </div>
+        )}
+
+        {/* ÉTAPE 2 — instructions + déclaration */}
+        {payment && (payment.status === "awaiting_payment" || payment.status === "rejected") && (
+          <div className="mt-6">
+            {payment.status === "rejected" && payment.rejectedReason && (
+              <p className="mb-3 rounded-xl bg-rose-50 px-3 py-2 text-xs font-bold text-rose-700">Paiement rejeté : {payment.rejectedReason}. Vous pouvez à nouveau déclarer le règlement.</p>
+            )}
+            <div className="rounded-2xl border border-emerald-200 bg-emerald-50 p-5">
+              <p className="text-[10px] font-black uppercase tracking-[0.16em] text-emerald-700">Référence à indiquer (motif)</p>
+              <div className="mt-2 flex flex-wrap items-center gap-3">
+                <span className="font-mono text-2xl font-black tracking-widest text-emerald-950">{payment.reference}</span>
+                <button onClick={() => void copyReference()} className="flex items-center gap-1.5 rounded-full border border-emerald-300 bg-white px-3 py-1.5 text-[11px] font-black text-emerald-800">
+                  {copied ? <Check size={12} /> : <Copy size={12} />} {copied ? "Copiée !" : "Copier"}
+                </button>
+              </div>
+              <div className="mt-4 space-y-1.5 text-sm text-emerald-950">
+                <p><span className="font-bold">Montant exact :</span> {formatPrice(payment.amount)}</p>
+                <p><span className="font-bold">Vers :</span> {momoLabel} · {momoNumber || "numéro en cours de configuration"}</p>
+                {settings.momo_payment_name && <p><span className="font-bold">Au nom de :</span> {settings.momo_payment_name}</p>}
+              </div>
+              {settings.momo_instructions && <p className="mt-3 border-t border-emerald-200 pt-3 text-xs leading-5 text-emerald-900">{settings.momo_instructions}</p>}
+            </div>
+
+            <p className="mt-5 text-xs font-black uppercase tracking-[0.16em] text-stone-500">Une fois le MoMo envoyé</p>
+            <div className="mt-2 grid gap-3 sm:grid-cols-2">
+              <input value={claimDraft.senderName} onChange={(e) => setClaimDraft((d) => ({ ...d, senderName: e.target.value }))} placeholder="Nom utilisé sur le compte MoMo" className="rounded-xl border border-stone-200 px-4 py-3 text-sm outline-none focus:border-emerald-700" />
+              <input value={claimDraft.senderPhone} onChange={(e) => setClaimDraft((d) => ({ ...d, senderPhone: e.target.value }))} placeholder="Numéro MoMo utilisé" className="rounded-xl border border-stone-200 px-4 py-3 text-sm outline-none focus:border-emerald-700" />
+            </div>
+            <input value={claimDraft.note} onChange={(e) => setClaimDraft((d) => ({ ...d, note: e.target.value }))} placeholder="Note pour le vendeur (facultatif)" className="mt-3 w-full rounded-xl border border-stone-200 px-4 py-3 text-sm outline-none focus:border-emerald-700" />
+            <button disabled={busy} onClick={() => void submitClaim()} className="mt-4 flex min-h-12 w-full items-center justify-center gap-2 rounded-xl bg-emerald-950 px-5 text-sm font-black text-white disabled:opacity-50">
+              {busy && <LoaderCircle size={16} className="animate-spin" />} J'ai payé — déclarer le paiement
+            </button>
+          </div>
+        )}
+
+        {/* ÉTAPE 3 — en attente du vendeur */}
+        {payment && payment.status === "claimed_paid" && (
+          <div className="mt-6 rounded-2xl border border-amber-200 bg-amber-50 p-5 text-center">
+            <LoaderCircle size={22} className="mx-auto animate-spin text-amber-600" />
+            <p className="mt-3 font-black text-amber-900">Paiement déclaré — en attente du vendeur</p>
+            <p className="mt-1 text-xs leading-5 text-amber-800">Référence {payment.reference}. Le vendeur doit confirmer la réception sur son compte {momoLabel}. Vous recevrez une notification dès confirmation — puis vous pourrez laisser un avis.</p>
+          </div>
+        )}
+
+        {/* ÉTAPE 4 — confirmé */}
+        {payment && payment.status === "seller_confirmed" && (
+          <div className="mt-6 rounded-2xl border border-emerald-200 bg-emerald-50 p-5 text-center">
+            <CheckCircle2 size={26} className="mx-auto text-emerald-700" />
+            <p className="mt-3 font-black text-emerald-900">Paiement confirmé</p>
+            <p className="mt-1 text-xs leading-5 text-emerald-800">Référence {payment.reference}. La commande est terminée — merci de votre confiance !</p>
+          </div>
+        )}
+      </div>
+    </ModalShell>
+  );
+}
+
+// Supervision admin des paiements MoMo semi-manuels : réglages des numéros marchands
+// + liste des déclarations avec validation / rejet motivé.
+function AdminPaymentsPanel() {
+  const [payments, setPayments] = useState<AdminManualPayment[]>([]);
+  const [settings, setSettings] = useState<Record<string, string>>({});
+  const [loading, setLoading] = useState(true);
+  const [errorMessage, setErrorMessage] = useState("");
+  const [busyId, setBusyId] = useState<string | null>(null);
+  const [rejectingId, setRejectingId] = useState<string | null>(null);
+  const [rejectReason, setRejectReason] = useState("");
+  const [settingsBusy, setSettingsBusy] = useState(false);
+  const [settingsSaved, setSettingsSaved] = useState(false);
+
+  const refresh = () => {
+    setLoading(true);
+    setErrorMessage("");
+    Promise.all([fetchAdminPayments(), fetchPlatformSettings()])
+      .then(([adminPayments, platformSettings]) => { setPayments(adminPayments); setSettings(platformSettings); })
+      .catch((error) => setErrorMessage(error instanceof Error ? error.message : "Chargement impossible."))
+      .finally(() => setLoading(false));
+  };
+
+  useEffect(() => { refresh(); }, []);
+
+  const validate = async (paymentId: string) => {
+    setBusyId(paymentId);
+    try {
+      await adminValidatePayment(paymentId);
+      refresh();
+    } catch (error) {
+      setErrorMessage(error instanceof Error ? error.message : "Validation impossible.");
+    } finally {
+      setBusyId(null);
+    }
+  };
+
+  const reject = async (paymentId: string) => {
+    if (!rejectReason.trim()) return;
+    setBusyId(paymentId);
+    try {
+      await adminRejectPayment(paymentId, rejectReason);
+      setRejectingId(null);
+      setRejectReason("");
+      refresh();
+    } catch (error) {
+      setErrorMessage(error instanceof Error ? error.message : "Rejet impossible.");
+    } finally {
+      setBusyId(null);
+    }
+  };
+
+  const saveSettings = async (event: React.FormEvent) => {
+    event.preventDefault();
+    setSettingsBusy(true);
+    setSettingsSaved(false);
+    try {
+      await savePlatformSettings({
+        momo_mtn_number: settings.momo_mtn_number ?? "",
+        momo_orange_number: settings.momo_orange_number ?? "",
+        momo_payment_name: settings.momo_payment_name ?? "",
+        momo_instructions: settings.momo_instructions ?? "",
+      });
+      setSettingsSaved(true);
+    } catch (error) {
+      setErrorMessage(error instanceof Error ? error.message : "Enregistrement impossible.");
+    } finally {
+      setSettingsBusy(false);
+    }
+  };
+
+  const stats = {
+    awaiting: payments.filter((p) => p.status === "awaiting_payment").length,
+    claimed: payments.filter((p) => p.status === "claimed_paid").length,
+    confirmed: payments.filter((p) => p.status === "seller_confirmed").length,
+    rejected: payments.filter((p) => p.status === "rejected").length,
+    volume: payments.filter((p) => p.status === "seller_confirmed").reduce((sum, p) => sum + p.amount, 0),
+  };
+
+  return (
+    <div>
+      <p className="text-xs font-black uppercase tracking-[0.18em] text-emerald-700">Contrôle financier</p>
+      <h1 className="mt-2 font-display text-3xl font-semibold text-emerald-950 sm:text-4xl">Paiements Mobile Money</h1>
+      <p className="mt-2 max-w-2xl text-sm leading-6 text-stone-500">Paiement semi-manuel : l'acheteur règle hors application avec une référence unique ECON-…, le vendeur confirme la réception, vous supervisez. Aucun fonds ne transite par la plateforme à ce stade.</p>
+
+      {errorMessage && <p className="mt-4 rounded-xl bg-rose-50 px-3 py-2 text-xs font-bold text-rose-700">{errorMessage}</p>}
+
+      <div className="mt-6 grid gap-4 sm:grid-cols-4">
+        {[
+          { label: "En attente", value: stats.awaiting },
+          { label: "Déclarés", value: stats.claimed },
+          { label: "Confirmés", value: stats.confirmed },
+          { label: "Rejetés", value: stats.rejected },
+        ].map((item) => (
+          <div key={item.label} className="rounded-2xl border border-stone-200 bg-white p-4">
+            <p className="text-2xl font-black text-emerald-950">{item.value}</p>
+            <p className="mt-1 text-[11px] font-bold uppercase tracking-wide text-stone-500">{item.label}</p>
+          </div>
+        ))}
+      </div>
+      <p className="mt-4 rounded-2xl border border-emerald-100 bg-emerald-50 px-5 py-3 text-sm font-bold text-emerald-900">Volume confirmé : {formatPrice(stats.volume)} <span className="font-medium text-emerald-700">(hors plateforme — indication déclarative)</span></p>
+
+      <form onSubmit={(event) => void saveSettings(event)} className="mt-6 rounded-2xl border border-stone-200 bg-white p-5 sm:p-6">
+        <div className="flex items-center justify-between gap-3">
+          <h2 className="font-display text-xl font-semibold text-emerald-950">Numéros marchands</h2>
+          <span className="text-[10px] font-black uppercase tracking-[0.16em] text-stone-400">Visibles par les acheteurs</span>
+        </div>
+        <div className="mt-4 grid gap-3 sm:grid-cols-2">
+          <label className="text-xs font-bold text-stone-600">Numéro MTN Mobile Money<input value={settings.momo_mtn_number ?? ""} onChange={(e) => setSettings((s) => ({ ...s, momo_mtn_number: e.target.value }))} placeholder="Ex: 67 12 34 56 78" className="mt-1.5 w-full rounded-xl border border-stone-200 px-4 py-3 text-sm font-normal outline-none focus:border-emerald-700" /></label>
+          <label className="text-xs font-bold text-stone-600">Numéro Orange Money<input value={settings.momo_orange_number ?? ""} onChange={(e) => setSettings((s) => ({ ...s, momo_orange_number: e.target.value }))} placeholder="Ex: 69 12 34 56 78" className="mt-1.5 w-full rounded-xl border border-stone-200 px-4 py-3 text-sm font-normal outline-none focus:border-emerald-700" /></label>
+          <label className="text-xs font-bold text-stone-600 sm:col-span-2">Nom affiché côté MoMo<input value={settings.momo_payment_name ?? ""} onChange={(e) => setSettings((s) => ({ ...s, momo_payment_name: e.target.value }))} placeholder="Ex: Économia SARL" className="mt-1.5 w-full rounded-xl border border-stone-200 px-4 py-3 text-sm font-normal outline-none focus:border-emerald-700" /></label>
+          <label className="text-xs font-bold text-stone-600 sm:col-span-2">Consignes acheteur<textarea value={settings.momo_instructions ?? ""} onChange={(e) => setSettings((s) => ({ ...s, momo_instructions: e.target.value }))} rows={2} className="mt-1.5 w-full resize-none rounded-xl border border-stone-200 px-4 py-3 text-sm font-normal outline-none focus:border-emerald-700" /></label>
+        </div>
+        <div className="mt-4 flex items-center gap-3">
+          <button disabled={settingsBusy} className="flex min-h-11 items-center gap-2 rounded-xl bg-emerald-950 px-5 text-xs font-black text-white disabled:opacity-50">{settingsBusy && <LoaderCircle size={14} className="animate-spin" />} Enregistrer les réglages</button>
+          {settingsSaved && <span className="flex items-center gap-1.5 text-xs font-bold text-emerald-700"><Check size={13} /> Enregistré</span>}
+        </div>
+      </form>
+
+      <div className="mt-6 space-y-3">
+        <h2 className="font-display text-xl font-semibold text-emerald-950">Déclarations récentes</h2>
+        {loading ? (
+          <div className="py-8 text-center"><LoaderCircle size={18} className="mx-auto animate-spin text-stone-400" /></div>
+        ) : payments.length === 0 ? (
+          <div className="rounded-2xl border border-stone-200 bg-white py-12 text-center text-sm text-stone-500">Aucune déclaration de paiement pour l'instant.</div>
+        ) : payments.map((payment) => {
+          const status = manualPaymentStatusLabel[payment.status];
+          return (
+            <div key={payment.id} className="rounded-2xl border border-stone-200 bg-white p-5">
+              <div className="flex flex-wrap items-start justify-between gap-3">
+                <div className="min-w-0">
+                  <p className="font-mono text-sm font-black tracking-wider text-emerald-950">{payment.reference} <span className="font-sans font-bold text-stone-400">· {payment.orderNumber}</span></p>
+                  <p className="mt-1 text-xs text-stone-500">{payment.listingTitle} · {payment.buyerName} → {payment.sellerName} · {payment.method === "orange_money" ? "Orange Money" : "MTN MoMo"}</p>
+                  {payment.senderName && <p className="mt-1 text-[11px] text-stone-400">Compte déclarant : {payment.senderName}{payment.senderPhone ? ` · ${payment.senderPhone}` : ""}</p>}
+                </div>
+                <div className="text-right">
+                  <p className="font-black text-emerald-950">{formatPrice(payment.amount)}</p>
+                  <span className={`mt-1 inline-block rounded-full border px-2.5 py-1 text-[10px] font-black uppercase tracking-wide ${status.className}`}>{status.label}</span>
+                  {payment.adminValidatedAt && <p className="mt-1 flex items-center justify-end gap-1 text-[10px] font-bold text-emerald-700"><BadgeCheck size={11} /> Supervisé</p>}
+                </div>
+              </div>
+              <div className="mt-3 flex flex-wrap items-center gap-2 border-t border-stone-100 pt-3">
+                {!payment.adminValidatedAt && payment.status !== "rejected" && (
+                  <button disabled={busyId === payment.id} onClick={() => void validate(payment.id)} className="flex items-center gap-1.5 rounded-full bg-emerald-950 px-4 py-2 text-[11px] font-black text-white disabled:opacity-50">
+                    {busyId === payment.id ? <LoaderCircle size={12} className="animate-spin" /> : <Check size={12} />} Valider (supervision)
+                  </button>
+                )}
+                {payment.status !== "rejected" && payment.status !== "seller_confirmed" && (
+                  rejectingId === payment.id ? (
+                    <span className="flex flex-wrap items-center gap-2">
+                      <input autoFocus value={rejectReason} onChange={(e) => setRejectReason(e.target.value)} placeholder="Motif du rejet" className="rounded-xl border border-rose-200 px-3 py-2 text-xs outline-none" />
+                      <button disabled={busyId === payment.id || !rejectReason.trim()} onClick={() => void reject(payment.id)} className="rounded-full bg-rose-700 px-4 py-2 text-[11px] font-black text-white disabled:opacity-50">Confirmer le rejet</button>
+                      <button onClick={() => { setRejectingId(null); setRejectReason(""); }} className="rounded-full px-3 py-2 text-[11px] font-bold text-stone-500">Annuler</button>
+                    </span>
+                  ) : (
+                    <button onClick={() => setRejectingId(payment.id)} className="rounded-full border border-rose-300 px-4 py-2 text-[11px] font-black text-rose-700">Rejeter</button>
+                  )
+                )}
+                {payment.status === "rejected" && <span className="text-[11px] font-semibold text-rose-700">Rejeté : {payment.rejectedReason}</span>}
+              </div>
             </div>
           );
         })}
@@ -1788,7 +2188,7 @@ function AdminDashboard({
   onToggleUserStatus: (id: number) => void;
   onResolveReport: (id: number) => void;
 }) {
-  const [tab, setTab] = useState<"overview" | "products" | "videos" | "stories" | "users" | "verification" | "reports" | "disputes">("overview");
+  const [tab, setTab] = useState<"overview" | "products" | "videos" | "stories" | "users" | "verification" | "reports" | "disputes" | "payments">("overview");
   const [createUserOpen, setCreateUserOpen] = useState(false);
   const openReports = reports.filter((report) => report.status === "Ouvert");
   const navigation = [
@@ -1800,6 +2200,7 @@ function AdminDashboard({
     { value: "verification" as const, label: "Certifications", icon: UserCheck },
     { value: "reports" as const, label: "Signalements", icon: Flag },
     { value: "disputes" as const, label: "Litiges", icon: ShieldCheck },
+    { value: "payments" as const, label: "Paiements MoMo", icon: Wallet },
   ];
   const metrics: { label: string; value: number; icon: LucideIcon; note: string }[] = [
     { label: "Utilisateurs", value: users.length, icon: Users, note: "+12% ce mois" },
@@ -2045,6 +2446,7 @@ function AdminDashboard({
           )}
 
           {tab === "disputes" && <AdminDisputesPanel />}
+          {tab === "payments" && <AdminPaymentsPanel />}
         </main>
       </div>
       <AnimatePresence>{createUserOpen && <CreateCertifiedUserModal onClose={() => setCreateUserOpen(false)} onCreate={async (input) => { await onCreateCertifiedUser(input); setCreateUserOpen(false); }} />}</AnimatePresence>
@@ -3845,6 +4247,7 @@ export default function App() {
   const [publishOpen, setPublishOpen] = useState(false);
   const [messagesOpen, setMessagesOpen] = useState(false);
   const [messageContext, setMessageContext] = useState<{ listingId?: string; sellerName?: string } | undefined>();
+  const [paymentOrderId, setPaymentOrderId] = useState<string | null>(null);
   const [mobileMenu, setMobileMenu] = useState(false);
   const [toast, setToast] = useState<ToastState>(null);
   const [userName, setUserName] = useState("");
@@ -4933,8 +5336,8 @@ export default function App() {
                     sellerId: selectedProduct.sellerId,
                     unitPrice: selectedProduct.price,
                   });
-                  await payOrder(orderId);
-                  showToast(`Commande envoyée et paiement sécurisé pour ${selectedProduct.seller}.`);
+                  setPaymentOrderId(orderId);
+                  showToast(`Commande créée — réglez ${selectedProduct.seller} par Mobile Money.`);
                 } catch (error) {
                   showToast(error instanceof Error ? error.message : "Impossible de créer la commande.");
                   return;
@@ -5158,6 +5561,14 @@ export default function App() {
           />
         )}
         {aiOpen && <AiAssistant onClose={() => setAiOpen(false)} />}
+        {paymentOrderId && (
+          <ManualPaymentModal
+            orderId={paymentOrderId}
+            initialPayment={null}
+            onClose={() => setPaymentOrderId(null)}
+            onChanged={() => setPaymentOrderId(null)}
+          />
+        )}
         {businessSpaceOpen && <BusinessSpaceModal onClose={() => setBusinessSpaceOpen(false)} />}
         {businessDirectoryOpen && (
           <BusinessDirectoryModal

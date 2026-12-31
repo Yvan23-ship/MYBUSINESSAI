@@ -379,3 +379,204 @@ export const escrowStatusLabel: Record<string, { label: string; tone: "neutral" 
   refunded: { label: "Remboursé", tone: "neutral" },
   partially_refunded: { label: "Remboursement partiel", tone: "neutral" },
 };
+// ------------------------------------------------------------------
+// Paiement Mobile Money semi-manuel (pré-financement)
+// L'argent ne transite PAS par la plateforme : l'acheteur paie hors app,
+// le vendeur confirme avoir reçu, l'admin supervise. Aucune clé API.
+// ------------------------------------------------------------------
+
+export type ManualPayment = {
+  id: string;
+  orderId: string;
+  reference: string;
+  method: "mtn_momo" | "orange_money";
+  amount: number;
+  currency: string;
+  status: "awaiting_payment" | "claimed_paid" | "seller_confirmed" | "rejected";
+  senderName: string | null;
+  senderPhone: string | null;
+  buyerNote: string | null;
+  rejectedReason: string | null;
+  buyerClaimedAt: string | null;
+  sellerConfirmedAt: string | null;
+  adminValidatedAt: string | null;
+  createdAt: string;
+};
+
+function mapManualPayment(row: any): ManualPayment {
+  return {
+    id: row.id,
+    orderId: row.order_id,
+    reference: row.reference,
+    method: row.method,
+    amount: Number(row.amount),
+    currency: row.currency,
+    status: row.status,
+    senderName: row.sender_name ?? null,
+    senderPhone: row.sender_phone ?? null,
+    buyerNote: row.buyer_note ?? null,
+    rejectedReason: row.rejected_reason ?? null,
+    buyerClaimedAt: row.buyer_claimed_at ?? null,
+    sellerConfirmedAt: row.seller_confirmed_at ?? null,
+    adminValidatedAt: row.admin_validated_at ?? null,
+    createdAt: row.created_at,
+  };
+}
+
+/** Crée le paiement MoMo semi-manuel pour une commande (référence ECON-… générée côté base). */
+export async function createManualPayment(input: { orderId: string; method: ManualPayment["method"] }): Promise<ManualPayment> {
+  const client = requireSupabase();
+  const { data: authData } = await client.auth.getUser();
+  if (!authData.user) throw new Error("Vous devez être connecté.");
+
+  const { data: order, error: orderError } = await client
+    .from("orders")
+    .select("id, total_amount, currency")
+    .eq("id", input.orderId)
+    .single();
+  if (orderError || !order) throw new Error("Commande introuvable.");
+
+  const { data: reference, error: refError } = await client.rpc("generate_manual_payment_reference");
+  if (refError) throw new Error("Impossible de générer la référence de paiement.");
+
+  const { data, error } = await client
+    .from("manual_payments")
+    .insert({
+      order_id: input.orderId,
+      reference: String(reference),
+      method: input.method,
+      amount: order.total_amount,
+      currency: order.currency,
+    })
+    .select()
+    .single();
+  if (error) {
+    if (error.code === "23505") {
+      // Paiement déjà créé pour cette commande : on le récupère.
+      const { data: existing, error: fetchError } = await client.from("manual_payments").select().eq("order_id", input.orderId).single();
+      if (fetchError) throw new Error(fetchError.message);
+      return mapManualPayment(existing);
+    }
+    throw new Error(error.message);
+  }
+  return mapManualPayment(data);
+}
+
+/** Récupère les paiements MoMo liés à des commandes (affichage dans les panneaux). */
+export async function fetchManualPayments(orderIds: string[]): Promise<Map<string, ManualPayment>> {
+  const map = new Map<string, ManualPayment>();
+  if (!supabase || orderIds.length === 0) return map;
+  const { data, error } = await supabase.from("manual_payments").select().in("order_id", orderIds);
+  if (error) throw error;
+  (data ?? []).forEach((row: any) => map.set(row.order_id, mapManualPayment(row)));
+  return map;
+}
+
+/** L'acheteur déclare avoir payé (après envoi MoMo hors app). */
+export async function claimManualPayment(paymentId: string, input: { senderName?: string; senderPhone?: string; note?: string }): Promise<void> {
+  const client = requireSupabase();
+  const { error } = await client
+    .from("manual_payments")
+    .update({
+      status: "claimed_paid",
+      buyer_claimed_at: new Date().toISOString(),
+      sender_name: input.senderName?.trim() || null,
+      sender_phone: input.senderPhone?.trim() || null,
+      buyer_note: input.note?.trim() || null,
+    })
+    .eq("id", paymentId)
+    .in("status", ["awaiting_payment", "rejected"]);
+  if (error) throw new Error("Impossible d'enregistrer votre déclaration de paiement.");
+}
+
+/** Le vendeur confirme l'encaissement (débloque la commande et l'avis). */
+export async function confirmManualPayment(paymentId: string): Promise<void> {
+  const client = requireSupabase();
+  const { error } = await client
+    .from("manual_payments")
+    .update({ status: "seller_confirmed", seller_confirmed_at: new Date().toISOString() })
+    .eq("id", paymentId)
+    .eq("status", "claimed_paid");
+  if (error) throw new Error("Impossible de confirmer la réception du paiement.");
+}
+
+/** Réglages plateforme (numéros MoMo…) — lecture publique, écriture admin. */
+export async function fetchPlatformSettings(): Promise<Record<string, string>> {
+  if (!supabase) return {};
+  const { data, error } = await supabase.from("platform_settings").select("key, value");
+  if (error) throw error;
+  const settings: Record<string, string> = {};
+  (data ?? []).forEach((row: any) => { settings[row.key] = row.value; });
+  return settings;
+}
+
+export async function savePlatformSettings(settings: Record<string, string>): Promise<void> {
+  const client = requireSupabase();
+  const rows = Object.entries(settings).map(([key, value]) => ({ key, value: value.trim(), updated_at: new Date().toISOString() }));
+  const { error } = await client.from("platform_settings").upsert(rows, { onConflict: "key" });
+  if (error) throw new Error("Enregistrement impossible (réservé à l'administration).");
+}
+
+// ---------- Supervision admin ----------
+
+export type AdminManualPayment = ManualPayment & {
+  orderNumber: string;
+  buyerName: string;
+  sellerName: string;
+  listingTitle: string;
+};
+
+export async function fetchAdminPayments(): Promise<AdminManualPayment[]> {
+  const client = requireSupabase();
+  const { data, error } = await client
+    .from("manual_payments")
+    .select(`
+      *,
+      orders (
+        order_number,
+        listings ( title ),
+        buyer:profiles!orders_buyer_id_fkey ( display_name ),
+        seller:profiles!orders_seller_id_fkey ( display_name )
+      )
+    `)
+    .order("created_at", { ascending: false })
+    .limit(60);
+  if (error) throw error;
+  return (data ?? []).map((row: any) => {
+    const order = row.orders ?? {};
+    return {
+      ...mapManualPayment(row),
+      orderNumber: order.order_number ?? "—",
+      listingTitle: order.listings?.title ?? "Commande",
+      buyerName: order.buyer?.display_name ?? "Acheteur",
+      sellerName: order.seller?.display_name ?? "Vendeur",
+    };
+  });
+}
+
+export async function adminValidatePayment(paymentId: string): Promise<void> {
+  const client = requireSupabase();
+  const { data: authData } = await client.auth.getUser();
+  const { error } = await client
+    .from("manual_payments")
+    .update({ admin_validated_at: new Date().toISOString(), admin_validated_by: authData.user?.id ?? null })
+    .eq("id", paymentId);
+  if (error) throw new Error("Validation impossible.");
+}
+
+export async function adminRejectPayment(paymentId: string, reason: string): Promise<void> {
+  const client = requireSupabase();
+  const { error } = await client
+    .from("manual_payments")
+    .update({ status: "rejected", rejected_reason: reason.trim() || "Rejeté par l'administration" })
+    .eq("id", paymentId)
+    .neq("status", "seller_confirmed");
+  if (error) throw new Error("Rejet impossible.");
+}
+
+export const manualPaymentStatusLabel: Record<ManualPayment["status"], { label: string; className: string }> = {
+  awaiting_payment: { label: "En attente de paiement", className: "bg-amber-50 text-amber-800 border-amber-200" },
+  claimed_paid: { label: "Paiement déclaré — à vérifier", className: "bg-sky-50 text-sky-800 border-sky-200" },
+  seller_confirmed: { label: "Paiement confirmé", className: "bg-emerald-50 text-emerald-800 border-emerald-200" },
+  rejected: { label: "Rejeté", className: "bg-rose-50 text-rose-800 border-rose-200" },
+};
