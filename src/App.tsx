@@ -137,6 +137,8 @@ import { GlobalSearch } from "./components/GlobalSearch";
 import { AdminAccessModal } from "./components/AdminAccessModal";
 import { AdminSessionBar } from "./components/AdminSessionBar";
 import { ModerationPanel } from "./components/ModerationPanel";
+import { ModeSwitch } from "./components/ModeSwitch";
+import { fetchMyMode, switchMode, userModeLabel, type UserMode } from "./lib/userMode";
 import { currentAssuranceLevel, heartbeatAdminSession, readStoredAdminSession, closeAdminSession, fetchMyAdminRoles, signOutAdmin, type AdminRole, type AdminSessionInfo } from "./lib/adminSecurity";
 import { LanguageToggle } from "./components/LanguageToggle";
 import { useLanguage } from "./lib/i18n";
@@ -2776,6 +2778,7 @@ export default function App() {
   const [adminAccessOpen, setAdminAccessOpen] = useState(false);
   const [adminView, setAdminView] = useState(false);
   const [adminRoles, setAdminRoles] = useState<AdminRole[]>([]);
+  const [activeMode, setActiveMode] = useState<UserMode | null>(null);
   const [adminSession, setAdminSession] = useState<AdminSessionInfo | null>(null);
   const [reports, setReports] = useState<Report[]>(initialReports);
   const [adminStories, setAdminStories] = useState<Story[]>([]);
@@ -2831,6 +2834,7 @@ export default function App() {
         setUserName(member.displayName);
         setUserVerified(member.isVerified);
         setVerificationStatus(member.verificationStatus);
+        void fetchMyMode().then(setActiveMode).catch(() => setActiveMode(null));
       })
       .catch((error) => console.warn("Session membre indisponible.", error));
   }, []);
@@ -3185,6 +3189,17 @@ export default function App() {
     setVideoPublishOpen(true);
   };
 
+  const handleModeSwitch = async (mode: UserMode) => {
+    try {
+      await switchMode(mode);
+      setActiveMode(mode);
+      showToast(`Mode ${userModeLabel(mode)} activé — Wallet et Trust Score conservés.`);
+    } catch (error) {
+      showToast(error instanceof Error ? error.message : "Le mode n'a pas pu être enregistré.", "neutral");
+      throw error;
+    }
+  };
+
   const handleProfileClick = () => {
     if (userName) navigate("/profil");
     else setAuthOpen(true);
@@ -3410,6 +3425,9 @@ export default function App() {
                 <span className="absolute right-0.5 top-0.5 grid h-4 min-w-4 place-items-center rounded-full bg-rose-500 px-1 text-[9px] font-black text-white">{unreadNotifications > 9 ? "9+" : unreadNotifications}</span>
               )}
             </button>
+            {userName && (
+              <ModeSwitch currentMode={activeMode} onSwitch={handleModeSwitch} light={Boolean(userName)} />
+            )}
             <button
               type="button"
               onClick={handleProfileClick}
@@ -3448,6 +3466,12 @@ export default function App() {
               className={`max-h-[calc(100svh-68px)] overflow-y-auto border-t xl:hidden ${userName ? "border-stone-200 bg-[#faf9f4] text-emerald-950" : "border-white/10 bg-emerald-950"}`}
             >
               <div className="mx-auto max-w-xl space-y-1 px-4 py-4 sm:px-6 sm:py-5">
+                {userName && (
+                  <div className="mb-2 flex items-center justify-between gap-2 rounded-xl border border-lime-300/20 bg-emerald-950/40 px-3 py-2">
+                    <span className="text-[11px] font-bold uppercase tracking-wide text-lime-300/90">Ma casquette</span>
+                    <ModeSwitch currentMode={activeMode} onSwitch={handleModeSwitch} light={false} />
+                  </div>
+                )}
                 <button
                   onClick={() => {
                     setMobileMenu(false);
