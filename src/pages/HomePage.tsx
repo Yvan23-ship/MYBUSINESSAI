@@ -21,6 +21,9 @@ import {
   Film,
   TrendingUp,
   SlidersHorizontal,
+  Lock,
+  Sparkles,
+  Zap,
 } from "lucide-react";
 import { StoriesBar } from "../components/Stories";
 import { CommunityFeed } from "../components/CommunityFeed";
@@ -190,16 +193,24 @@ function PlatformStatsBanner({ stats }: { stats: PlatformStats }) {
   ];
   return (
     <section className="px-4 sm:px-6 md:px-8 xl:px-12">
-      <div className="mx-auto max-w-[1600px] overflow-hidden rounded-[1.75rem] bg-emerald-950 py-12 text-white sm:py-16">
-        <div className="mx-auto grid max-w-4xl grid-cols-1 gap-8 px-6 sm:grid-cols-3">
-          {items.map((item) => (
-            <div key={item.label} className="text-center">
-              <p className="font-display text-4xl font-black text-lime-300 sm:text-5xl"><AnimatedCounter value={item.value} /></p>
-              <p className="mt-2 text-xs font-bold uppercase tracking-[0.14em] text-white/60">{item.label}</p>
-            </div>
-          ))}
+      <div className="relative mx-auto max-w-[1600px] overflow-hidden rounded-[1.75rem] bg-emerald-950 py-12 text-white ring-1 ring-lime-300/25 sm:py-16">
+        <div aria-hidden="true" className="dots-pattern pointer-events-none absolute inset-0 opacity-60" />
+        <div aria-hidden="true" className="pointer-events-none absolute -left-24 top-1/2 h-72 w-72 -translate-y-1/2 rounded-full bg-lime-400/10 blur-3xl" />
+        <div aria-hidden="true" className="pointer-events-none absolute -right-24 top-1/2 h-72 w-72 -translate-y-1/2 rounded-full bg-emerald-400/10 blur-3xl" />
+        <div className="relative">
+          <p className="flex items-center justify-center gap-2 text-[10px] font-black uppercase tracking-[0.22em] text-lime-300/90">
+            <Zap size={12} /> En direct de la plateforme
+          </p>
+          <div className="mx-auto mt-4 grid max-w-4xl grid-cols-1 gap-8 px-6 sm:grid-cols-3">
+            {items.map((item) => (
+              <div key={item.label} className="text-center">
+                <p className="font-display text-5xl font-black tabular-nums text-transparent sm:text-6xl" style={{ backgroundImage: "linear-gradient(180deg,#ecfccb 0%,#bef264 55%,#65a30d 100%)", WebkitBackgroundClip: "text", backgroundClip: "text" }}><AnimatedCounter value={item.value} /></p>
+                <p className="mt-2.5 text-[11px] font-bold uppercase tracking-[0.16em] text-white/55">{item.label}</p>
+              </div>
+            ))}
+          </div>
+          <p className="mt-8 text-center text-[11px] text-white/35">{t("stats.note")}</p>
         </div>
-        <p className="mt-8 text-center text-[11px] text-white/40">{t("stats.note")}</p>
       </div>
     </section>
   );
@@ -525,11 +536,34 @@ export function HomePage({
               </label>
               <button
                 disabled={aiSearching}
-                className="min-h-12 rounded-xl bg-emerald-950 px-7 py-3.5 text-sm font-bold text-white transition hover:bg-emerald-800 disabled:opacity-60 md:rounded-full"
+                className="sheen min-h-12 rounded-xl bg-emerald-950 px-7 py-3.5 text-sm font-bold text-white transition hover:bg-emerald-800 disabled:opacity-60 md:rounded-full"
               >
                 {aiSearching ? t("hero.analyzing") : t("hero.search")}
               </button>
             </motion.form>
+
+            <motion.div
+              initial={{ opacity: 0, y: 14 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ duration: 0.6, delay: 0.62 }}
+              className="mt-5 flex flex-wrap items-center gap-2 sm:mt-7 sm:gap-3"
+              aria-label="Garanties Économia"
+            >
+              {[
+                { icon: ShieldCheck, label: "Trust Score public" },
+                { icon: Lock, label: "Escrow protégé jusqu'à la livraison" },
+                { icon: Sparkles, label: "Double Scan : vendeurs vérifiés" },
+              ].map((chip, index) => (
+                <span key={index} className="inline-flex items-center gap-1.5 rounded-full border border-white/15 bg-emerald-950/60 px-3 py-1.5 text-[10px] font-bold uppercase tracking-wide text-lime-200 backdrop-blur-md sm:text-[11px]">
+                  <chip.icon size={13} className="text-lime-300" />
+                  {chip.label}
+                </span>
+              ))}
+              <span className="inline-flex items-center gap-2 text-[10px] font-bold uppercase tracking-widest text-white/50">
+                <span className="live-dot inline-block h-2 w-2 rounded-full bg-lime-300" />
+                Plateforme en direct · chiffres réels
+              </span>
+            </motion.div>
           </div>
         </section>
         ) : (

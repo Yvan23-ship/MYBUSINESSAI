@@ -138,6 +138,7 @@ import { AdminAccessModal } from "./components/AdminAccessModal";
 import { AdminSessionBar } from "./components/AdminSessionBar";
 import { ModerationPanel } from "./components/ModerationPanel";
 import { TreasuryPanel } from "./components/TreasuryPanel";
+import { AnalyticsPanel } from "./components/AnalyticsPanel";
 import { ModeSwitch } from "./components/ModeSwitch";
 import { fetchMyMode, switchMode, userModeLabel, type UserMode } from "./lib/userMode";
 import { currentAssuranceLevel, heartbeatAdminSession, readStoredAdminSession, closeAdminSession, fetchMyAdminRoles, signOutAdmin, type AdminRole, type AdminSessionInfo } from "./lib/adminSecurity";
@@ -3239,6 +3240,7 @@ export default function App() {
         )}
         <ModerationPanel onNotify={showToast} />
         <TreasuryPanel onNotify={showToast} />
+        <AnalyticsPanel onNotify={showToast} />
         <AdminDashboard
         products={products}
         videos={educationalVideos}

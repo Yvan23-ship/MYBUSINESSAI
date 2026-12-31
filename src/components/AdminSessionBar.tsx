@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { ChevronDown, History, LoaderCircle, LogOut, ShieldCheck, TimerReset } from "lucide-react";
+import { ChevronDown, History, LoaderCircle, LogOut, TimerReset } from "lucide-react";
 import {
   adminRoleLabel,
   fetchAdminAuditLog,
@@ -80,10 +80,13 @@ export function AdminSessionBar({
   };
 
   return (
-    <div className="sticky top-0 z-40 border-b border-lime-300/20 bg-emerald-950 text-lime-100 shadow-[0_10px_40px_rgba(0,0,0,0.35)]">
+    <div className="relative sticky top-0 z-40 border-b border-lime-300/20 bg-emerald-950 text-lime-100 shadow-[0_10px_40px_rgba(0,0,0,0.35)]">
+      <div aria-hidden="true" className="pointer-events-none absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-lime-300/70 to-transparent" />
       <div className="mx-auto flex max-w-7xl flex-wrap items-center gap-2 px-4 py-2 sm:gap-3 sm:px-6">
-        <span className="inline-flex items-center gap-2 text-[11px] font-black uppercase tracking-widest text-lime-300">
-          <ShieldCheck size={14} /> Espace administrateur sécurisé
+        <span className="inline-flex items-center gap-2">
+          <span className="grid h-6 w-6 place-items-center rounded-md bg-lime-300 font-display text-[13px] font-black text-emerald-950">É</span>
+          <span className="text-[11px] font-black uppercase tracking-[0.18em] text-lime-300">Économia <span className="text-lime-100/50">Admin</span></span>
+          <span className="hidden items-center gap-1.5 rounded-full border border-rose-400/40 bg-rose-400/10 px-2.5 py-1 text-[9px] font-black uppercase tracking-widest text-rose-300 sm:inline-flex"><span className="live-dot inline-block h-1.5 w-1.5 rounded-full bg-rose-400" /> Prod</span>
         </span>
         <span className="hidden items-center gap-1.5 rounded-full border border-lime-400/30 bg-lime-400/10 px-2.5 py-1 text-[10px] font-bold text-lime-200 md:inline-flex">
           <TimerReset size={12} /> Expiration auto après 15 min d'inactivité
