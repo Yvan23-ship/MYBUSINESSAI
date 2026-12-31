@@ -1,6 +1,7 @@
 import { supabase } from "./supabase";
 import { burnInEconomiaWatermark } from "./watermark";
 import { uploadPublicImage } from "./database";
+import { generateSealCode, registerWatermarkSeal } from "./seals";
 
 const requireSupabase = () => {
   if (!supabase) throw new Error("Supabase n'est pas configuré.");
@@ -152,12 +153,18 @@ export async function createStory(input: {
 
   const mediaType: "image" | "video" = input.mediaFile.type.startsWith("video/") ? "video" : "image";
   let mediaFile = input.mediaFile;
+  let sealCode: string | undefined;
   if (mediaType === "video") {
-    const branded = await burnInEconomiaWatermark(mediaFile);
+    sealCode = generateSealCode();
+    const branded = await burnInEconomiaWatermark(mediaFile, { sealCode });
     if (branded.burnedIn) mediaFile = branded.file;
-    else console.warn("[economia] Insigne gravé impossible pour cette story, l'overlay à l'écran reste actif :", branded.reason);
+    else {
+      console.warn("[economia] Insigne gravé impossible pour cette story, l'overlay à l'écran reste actif :", branded.reason);
+      sealCode = undefined;
+    }
   }
   const mediaUrl = await uploadPublicImage("stories", mediaFile);
+  if (sealCode) void registerWatermarkSeal({ code: sealCode, kind: "story", title: input.title.trim().slice(0, 80), mediaUrl }).catch(() => undefined);
 
   const { error } = await client.from("stories").insert({
     author_id: authData.user.id,

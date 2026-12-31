@@ -48,6 +48,7 @@ export type DatabaseListing = {
   status?: string;
   trustScore?: number;
   badges?: string[];
+  photos?: string[];
 };
 
 export type DatabaseEducationalVideo = {
@@ -506,6 +507,7 @@ export async function fetchPublicListingById(id: string): Promise<DatabaseListin
     sellerId,
     rating: Number(rating.toFixed(1)), reviews: reviews.length,
     image: images.sort((a, b) => a.sort_order - b.sort_order)[0]?.public_url ?? "",
+    photos: [...images].sort((a, b) => a.sort_order - b.sort_order).map((img) => img.public_url),
     verified: Boolean(seller?.is_verified), description: String(row.description),
     availability: row.availability_text ? String(row.availability_text) : "Contactez le vendeur",
     trustScore: sellerTrust?.trustScore ?? 50,
@@ -531,7 +533,9 @@ export async function fetchAdminListings(): Promise<DatabaseListing[]> {
       id: String(row.id), title: String(row.title), category: category?.name ?? "Services", price: Number(row.price),
       priceUnit: row.price_unit ? String(row.price_unit) : undefined, city: row.city ? String(row.city) : "À distance",
       seller: seller?.display_name ?? "Vendeur Économia", rating: Number(rating.toFixed(1)), reviews: reviews.length,
-      image: images.sort((a, b) => a.sort_order - b.sort_order)[0]?.public_url ?? "", verified: Boolean(seller?.is_verified),
+      image: images.sort((a, b) => a.sort_order - b.sort_order)[0]?.public_url ?? "",
+      photos: [...images].sort((a, b) => a.sort_order - b.sort_order).map((img) => img.public_url),
+      verified: Boolean(seller?.is_verified),
       description: String(row.description), availability: row.availability_text ? String(row.availability_text) : "Contactez le vendeur",
       status: String(row.status),
     };
@@ -694,6 +698,7 @@ export async function createDatabaseListing(input: {
   description: string;
   availability?: string;
   imageUrl?: string;
+  imageUrls?: string[];
 }) {
   if (!supabase) throw new Error("Supabase n'est pas configuré.");
   const { data: userData } = await supabase.auth.getUser();
@@ -732,14 +737,19 @@ export async function createDatabaseListing(input: {
     .single();
   if (error) throw error;
 
-  if (input.imageUrl && !input.imageUrl.startsWith("blob:")) {
-    const { error: imageError } = await supabase.from("listing_images").insert({
-      listing_id: listing.id,
-      storage_path: input.imageUrl,
-      public_url: input.imageUrl,
-      alt_text: input.title,
-      sort_order: 0,
-    });
+  const galleryUrls = (input.imageUrls?.length ? input.imageUrls : input.imageUrl ? [input.imageUrl] : [])
+    .filter((url) => url && !url.startsWith("blob:") && /^https?:\/\//.test(url))
+    .slice(0, 8);
+  if (galleryUrls.length) {
+    const { error: imageError } = await supabase.from("listing_images").insert(
+      galleryUrls.map((url, index) => ({
+        listing_id: listing.id,
+        storage_path: url,
+        public_url: url,
+        alt_text: input.title,
+        sort_order: index,
+      })),
+    );
     if (imageError) throw imageError;
   }
 

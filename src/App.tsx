@@ -57,13 +57,16 @@ import LeafletMap from "./components/LeafletMap";
 import visionTechLogo from "./assets/visiontech-logo.jpg";
 import { ModalShell } from "./components/ModalShell";
 import { VideoWatermark } from "./components/VideoWatermark";
+import { ListingGallery } from "./components/ListingGallery";
 import { burnInEconomiaWatermark, isVideoFile } from "./lib/watermark";
+import { generateSealCode, registerWatermarkSeal } from "./lib/seals";
 import { ManualPaymentModal } from "./components/ManualPaymentModal";
 import { HomePage } from "./pages/HomePage";
 import { OpportunitesPage } from "./pages/OpportunitesPage";
 import { SavoirFairePage } from "./pages/SavoirFairePage";
 import { PublierPage } from "./pages/PublierPage";
 import { MessagesPage } from "./pages/MessagesPage";
+import { VerifySealPage } from "./pages/VerifySealPage";
 import { ProfilPage } from "./pages/ProfilPage";
 import { OpportunityComposer } from "./components/OpportunityComposer";
 import { categories, allowedCategories, formatPrice, type Category, type Product, type Order } from "./lib/marketplace";
@@ -2053,14 +2056,16 @@ function NewPostComposer({ businessId, onPosted }: { businessId: string; onPoste
       let mediaType: "image" | "video" | undefined;
       if (file && preview) {
         let fileToUpload = file;
+        let postSeal: string | undefined;
         if (preview.type === "video" && isVideoFile(file)) {
-          setPosting(true);
-          const branded = await burnInEconomiaWatermark(file);
+          postSeal = generateSealCode();
+          const branded = await burnInEconomiaWatermark(file, { sealCode: postSeal });
           if (branded.burnedIn) fileToUpload = branded.file;
-          else setError("Insigne gravé impossible — la vidéo sera publiée avec l'insigne à l'écran uniquement.");
+          else { setError("Insigne gravé impossible — la vidéo sera publiée avec l'insigne à l'écran uniquement."); postSeal = undefined; }
         }
         mediaUrl = await uploadBusinessMedia("business-posts", fileToUpload);
         mediaType = preview.type;
+        if (postSeal && mediaUrl) void registerWatermarkSeal({ code: postSeal, kind: "business_post", title: content.trim().slice(0, 80) || "Publication entreprise", mediaUrl }).catch(() => undefined);
       }
       await createBusinessPost({ businessId, content: content.trim() || undefined, mediaUrl, mediaType });
       setContent("");
@@ -2530,8 +2535,8 @@ function PublishModal({
   onClose: () => void;
   onPublish: (product: Product) => void;
 }) {
-  const [preview, setPreview] = useState("");
-  const [uploadFile, setUploadFile] = useState<File | undefined>();
+  const [previews, setPreviews] = useState<string[]>([]);
+  const [photoFiles, setPhotoFiles] = useState<File[]>([]);
 
   const [title, setTitle] = useState("");
   const [category, setCategory] = useState<string>(categories[1]?.name ?? "");
@@ -2594,13 +2599,14 @@ function PublishModal({
       rating: 0,
       reviews: 0,
       image:
-        preview ||
+        previews[0] ||
         "https://images.pexels.com/photos/20164065/pexels-photo-20164065.jpeg?auto=compress&cs=tinysrgb&fit=crop&h=800&w=1000",
+      photos: previews.length ? previews : undefined,
       verified: false,
       description,
       availability: "Nouvelle publication",
       status: "En attente",
-      uploadFile,
+      uploadFiles: photoFiles,
     });
   };
 
@@ -2617,29 +2623,39 @@ function PublishModal({
           Une photo claire, un prix et une localisation suffisent pour commencer.
         </p>
 
-        <label className="mt-7 block cursor-pointer overflow-hidden rounded-2xl border border-dashed border-emerald-300 bg-emerald-50/60 transition hover:bg-emerald-50">
-          {preview ? (
-            <img src={preview} alt="Aperçu de l'offre" className="h-48 w-full object-cover" />
-          ) : (
-            <span className="flex h-40 flex-col items-center justify-center gap-2 text-emerald-800">
-              <ImagePlus size={27} />
-              <span className="text-sm font-bold">Ajouter une photo</span>
-              <span className="text-xs text-stone-500">JPG ou PNG</span>
-            </span>
-          )}
-          <input
-            type="file"
-            accept="image/*"
-            className="sr-only"
-            onChange={(event) => {
-              const file = event.target.files?.[0];
-              if (file) {
-                setUploadFile(file);
-                setPreview(URL.createObjectURL(file));
-              }
-            }}
-          />
-        </label>
+        <div className="mt-7">
+          <div className="grid grid-cols-4 gap-2">
+            {previews.map((src, index) => (
+              <div key={index} className={`relative aspect-square overflow-hidden rounded-xl border ${index === 0 ? "col-span-2 row-span-2 border-lime-400" : "border-stone-200"}`}>
+                <img src={src} alt={`Photo ${index + 1}`} className="h-full w-full object-cover" />
+                {index === 0 && <span className="absolute left-1.5 top-1.5 rounded-full bg-emerald-950/80 px-2 py-0.5 text-[9px] font-black uppercase tracking-wide text-lime-300">Principale</span>}
+                <button type="button" onClick={() => { setPreviews((p) => p.filter((_, i) => i !== index)); setPhotoFiles((f) => f.filter((_, i) => i !== index)); }} aria-label="Retirer la photo" className="absolute right-1.5 top-1.5 grid h-6 w-6 place-items-center rounded-full bg-black/60 text-white"><X size={13} /></button>
+              </div>
+            ))}
+            {previews.length < 8 && (
+              <label className="flex aspect-square cursor-pointer flex-col items-center justify-center gap-1 rounded-xl border border-dashed border-emerald-300 bg-emerald-50/60 text-emerald-800 transition hover:bg-emerald-50">
+                <ImagePlus size={22} />
+                <span className="text-[10px] font-bold">{previews.length ? "Ajouter" : "Ajouter des photos"}</span>
+                <span className="text-[9px] text-stone-500">{previews.length}/8</span>
+                <input
+                  type="file"
+                  accept="image/*"
+                  multiple
+                  className="sr-only"
+                  onChange={(event) => {
+                    const files = Array.from(event.target.files ?? []);
+                    const room = 8 - previews.length;
+                    const accepted = files.slice(0, room);
+                    setPhotoFiles((current) => [...current, ...accepted]);
+                    setPreviews((current) => [...current, ...accepted.map((file) => URL.createObjectURL(file))]);
+                    event.target.value = "";
+                  }}
+                />
+              </label>
+            )}
+          </div>
+          <p className="mt-2 text-[11px] text-stone-500">Jusqu'à 8 photos — la première est la principale. Vos acheteurs verront une galerie façon Alibaba avec zoom.</p>
+        </div>
 
         <div className="mt-5 grid gap-4 sm:grid-cols-2">
           <label className="text-sm font-semibold text-stone-700 sm:col-span-2">
@@ -2790,9 +2806,7 @@ function ProductModal({
   return (
     <ModalShell onClose={onClose} label={product.title} wide>
       <div className="grid lg:grid-cols-[1.08fr_0.92fr]">
-        <div className="h-[min(42dvh,380px)] min-h-[250px] overflow-hidden bg-stone-200 sm:h-[420px] lg:h-auto lg:min-h-[640px] lg:rounded-l-[2rem]">
-          <img src={product.image} alt={product.title} className="h-full w-full object-cover" />
-        </div>
+        <ListingGallery photos={product.photos && product.photos.length ? product.photos : product.image ? [product.image] : []} title={product.title} />
         <div className="flex flex-col p-5 pb-[max(1.25rem,env(safe-area-inset-bottom))] pt-8 min-[380px]:p-6 min-[380px]:pt-9 sm:p-10">
           <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-[0.16em] text-emerald-700">
             <span>{product.category}</span>
@@ -3039,6 +3053,7 @@ export default function App() {
           rating: listing.rating,
           reviews: listing.reviews,
           image: listing.image || initialProducts[index % initialProducts.length].image,
+          photos: listing.photos,
           verified: listing.verified,
           trustScore: listing.trustScore,
           badges: listing.badges,
@@ -3098,7 +3113,7 @@ export default function App() {
             id: Date.now(), databaseId: listing.id, title: listing.title,
             category: allowedCategories.includes(listing.category as Category) ? listing.category as Category : "Services",
             price: listing.price, unit: listing.priceUnit, location: listing.city, seller: listing.seller,
-            rating: listing.rating, reviews: listing.reviews, image: listing.image || initialProducts[0].image,
+            rating: listing.rating, reviews: listing.reviews, image: listing.image || initialProducts[0].image, photos: listing.photos,
             verified: listing.verified, description: listing.description, availability: listing.availability, status: "Publié",
           };
           setProducts((current) => current.some((item) => item.databaseId === listing.id) ? current : [product, ...current]);
@@ -3237,7 +3252,7 @@ export default function App() {
         category: allowedCategories.includes(listing.category as Category) ? listing.category as Category : "Services",
         price: listing.price, unit: listing.priceUnit, location: listing.city, seller: listing.seller,
         sellerId: listing.sellerId, rating: listing.rating, reviews: listing.reviews,
-        image: listing.image || initialProducts[0].image, verified: listing.verified,
+        image: listing.image || initialProducts[0].image, photos: listing.photos, verified: listing.verified,
         description: listing.description, availability: listing.availability, status: "Publié",
       };
       setSelectedProduct(product);
@@ -3725,6 +3740,7 @@ export default function App() {
           onShareBusiness={(ownerId, name) => void shareBusiness(ownerId, name)}
           onRequestAuth={() => setAuthOpen(true)}
         />} />
+        <Route path="/verifier" element={<VerifySealPage />} />
         <Route path="/opportunites" element={<OpportunitesPage
           isAuthenticated={Boolean(userName)}
           onRequireAuth={() => setAuthOpen(true)}
@@ -3996,7 +4012,16 @@ export default function App() {
               let databaseId: string | undefined;
               if (isSupabaseConfigured) {
                 try {
-                  if (product.uploadFile) imageUrl = await uploadPublicImage("listings", product.uploadFile);
+                  let galleryUrls: string[] | undefined;
+                  if (product.uploadFiles && product.uploadFiles.length) {
+                    galleryUrls = [];
+                    for (const photoFile of product.uploadFiles.slice(0, 8)) {
+                      galleryUrls.push(await uploadPublicImage("listings", photoFile));
+                    }
+                    imageUrl = galleryUrls[0] ?? imageUrl;
+                  } else if (product.uploadFile) {
+                    imageUrl = await uploadPublicImage("listings", product.uploadFile);
+                  }
                   databaseId = await createDatabaseListing({
                     title: product.title,
                     category: product.category,
@@ -4005,13 +4030,14 @@ export default function App() {
                     description: product.description,
                     availability: product.availability,
                     imageUrl,
+                    imageUrls: galleryUrls,
                   });
                   savedInDatabase = true;
                 } catch (error) {
                   showToast(error instanceof Error ? error.message : "L'offre n'a pas pu être enregistrée dans Supabase.", "neutral");
                 }
               }
-              setProducts((current) => [{ ...product, databaseId, image: imageUrl, uploadFile: undefined }, ...current]);
+              setProducts((current) => [{ ...product, databaseId, image: imageUrl, photos: product.photos && product.photos.length ? product.photos : imageUrl ? [imageUrl] : undefined, uploadFiles: undefined, uploadFile: undefined }, ...current]);
               setPublishOpen(false);
               setCategory("Tous");
               setFavoritesOnly(false);
@@ -4029,9 +4055,10 @@ export default function App() {
               let databaseId: string | undefined;
               if (isSupabaseConfigured && video.uploadFile) {
                 let fileToUpload = video.uploadFile;
+                const sealCode = isVideoFile(fileToUpload) ? generateSealCode() : undefined;
                 if (isVideoFile(fileToUpload)) {
                   showToast("Incrustation de l'insigne Économia…", "neutral");
-                  const branded = await burnInEconomiaWatermark(fileToUpload);
+                  const branded = await burnInEconomiaWatermark(fileToUpload, { sealCode });
                   if (branded.burnedIn) fileToUpload = branded.file;
                   else showToast("Insigne gravé impossible (durée > 3 min ?) — l'insigne restera affiché à l'écran.", "neutral");
                 }
@@ -4047,6 +4074,7 @@ export default function App() {
                   duration: video.duration,
                 });
                 savedInDatabase = true;
+                if (sealCode) void registerWatermarkSeal({ code: sealCode, kind: "educational_video", title: video.title, mediaUrl: uploaded.publicUrl }).catch(() => undefined);
               }
               setEducationalVideos((current) => [{ ...video, databaseId, videoUrl, uploadFile: undefined }, ...current]);
                 setVideoPublishOpen(false);
@@ -4089,7 +4117,7 @@ export default function App() {
                   id: 50000 + index, databaseId: listing.id, title: listing.title,
                   category: allowedCategories.includes(listing.category as Category) ? listing.category as Category : "Services",
                   price: listing.price, unit: listing.priceUnit, location: listing.city, seller: listing.seller,
-                  rating: listing.rating, reviews: listing.reviews, image: listing.image || initialProducts[index % initialProducts.length].image,
+                  rating: listing.rating, reviews: listing.reviews, image: listing.image || initialProducts[index % initialProducts.length].image, photos: listing.photos,
                   verified: listing.verified, description: listing.description, availability: listing.availability,
                   status: listingStatus(listing.status),
                 })));
@@ -4149,7 +4177,7 @@ export default function App() {
                   category: allowedCategories.includes(listing.category as Category) ? listing.category as Category : "Services",
                   price: listing.price, unit: listing.priceUnit, location: listing.city, seller: listing.seller,
                   sellerId: listing.sellerId, rating: listing.rating, reviews: listing.reviews,
-                  image: listing.image || initialProducts[0].image, verified: listing.verified,
+                  image: listing.image || initialProducts[0].image, photos: listing.photos, verified: listing.verified,
                   description: listing.description, availability: listing.availability, status: "Publié",
                 };
                 setSelectedProduct(product);

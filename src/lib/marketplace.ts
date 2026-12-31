@@ -22,6 +22,9 @@ export type Product = {
   availability: string;
   status?: "Publié" | "En attente" | "Masqué";
   uploadFile?: File;
+  /** Galerie multi-photos (publiée avec l'offre ; listing_images en base) */
+  photos?: string[];
+  uploadFiles?: File[];
   databaseId?: string;
   trustScore?: number;
   badges?: string[];

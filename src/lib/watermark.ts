@@ -8,6 +8,11 @@
 
 export const WATERMARK_DOMAIN = "economia-ten.vercel.app";
 
+export type BurnInOptions = {
+  /** Code du scellé gravé avec l'insigne (ECO-XXXXXX). Généré via seals.ts côté appelant. */
+  sealCode?: string;
+};
+
 export type BurnInResult = {
   file: File;
   /** true = l'insigne est gravé dans le fichier ; false = fichier original retourné (voir reason) */
@@ -45,55 +50,41 @@ function roundedRect(ctx: CanvasRenderingContext2D, x: number, y: number, w: num
   ctx.closePath();
 }
 
-function drawLeaf(ctx: CanvasRenderingContext2D, cx: number, cy: number, size: number, rotation = -0.6) {
-  ctx.save();
-  ctx.translate(cx, cy);
-  ctx.rotate(rotation);
-  const s = size;
-  ctx.fillStyle = "#a3e635";
-  ctx.beginPath();
-  ctx.moveTo(0, s / 2);
-  ctx.quadraticCurveTo(-s / 1.6, -s / 6, 0, -s / 1.8);
-  ctx.quadraticCurveTo(s / 1.6, -s / 6, 0, s / 2);
-  ctx.closePath();
-  ctx.fill();
-  ctx.strokeStyle = "rgba(6,60,40,0.85)";
-  ctx.lineWidth = Math.max(1, s / 12);
-  ctx.beginPath();
-  ctx.moveTo(0, s / 2.4);
-  ctx.lineTo(0, -s / 2);
-  ctx.stroke();
-  ctx.restore();
-}
-
-export function drawEconomiaOverlay(ctx: CanvasRenderingContext2D, width: number, height: number) {
-  // 1) Insigne diagonal discret, centré (toujours présent, très faible opacité)
+export function drawEconomiaOverlay(ctx: CanvasRenderingContext2D, width: number, height: number, seconds = 0, sealCode?: string) {
+  // 1) Grande fleur translucide en diagonale, rotation lente (reste dans la vidéo, jamais gênante)
+  const flowerRadius = Math.round(height * 0.34);
   ctx.save();
   ctx.translate(width / 2, height / 2);
-  ctx.rotate(-0.42);
-  ctx.font = `800 ${Math.round(height * 0.16)}px system-ui, -apple-system, "Segoe UI", sans-serif`;
-  ctx.textAlign = "center";
-  ctx.textBaseline = "middle";
-  ctx.fillStyle = "rgba(255,255,255,0.055)";
-  ctx.fillText("ÉCONOMIA", 0, 0);
+  ctx.rotate(seconds * 0.06 - 0.4);
+  drawFlower(ctx, 0, 0, flowerRadius, 0.075);
   ctx.restore();
 
-  // 2) Pilule bas-droite : feuille + Économia + domaine (style TikTok, translucide)
+  // Petite fleur mobile orbitant la grande (sigle vivant façon signature)
+  const orbit = seconds * 0.12;
+  const orbitR = Math.min(width, height) * 0.30;
+  ctx.save();
+  ctx.translate(width / 2 + Math.cos(orbit) * orbitR, height / 2 + Math.sin(orbit) * orbitR * 0.8);
+  ctx.rotate(orbit * 1.7);
+  drawFlower(ctx, 0, 0, Math.round(height * 0.055), 0.10);
+  ctx.restore();
+
+  // 2) Pilule bas-droite : fleur + Économia + scellé/domaine (translucide, style TikTok)
   const pad = Math.max(8, Math.round(height * 0.022));
-  const pillH = Math.max(26, Math.round(height * 0.052));
-  const leafSize = pillH * 0.62;
-  const nameSize = Math.round(pillH * 0.44);
+  const pillH = Math.max(26, Math.round(height * 0.056));
+  const leafSize = pillH * 0.60;
+  const nameSize = Math.round(pillH * 0.42);
   const urlSize = Math.round(pillH * 0.26);
+  const sealLine = sealCode ? sealCode : WATERMARK_DOMAIN;
   ctx.font = `800 ${nameSize}px system-ui, -apple-system, "Segoe UI", sans-serif`;
   const nameW = ctx.measureText("Économia").width;
   ctx.font = `600 ${urlSize}px ui-monospace, SFMono-Regular, Menlo, monospace`;
-  const urlW = ctx.measureText(WATERMARK_DOMAIN).width;
+  const urlW = ctx.measureText(sealLine).width;
   const textW = Math.max(nameW, urlW);
-  const pillW = Math.round(pillH * 0.5 + leafSize + pillH * 0.22 + textW + pillH * 0.34);
+  const pillW = Math.round(pillH * 0.5 + leafSize + pillH * 0.24 + textW + pillH * 0.34);
   const x = width - pillW - pad;
   const y = height - pillH - pad;
 
-  ctx.fillStyle = "rgba(2, 44, 34, 0.55)";
+  ctx.fillStyle = "rgba(2, 44, 34, 0.52)";
   roundedRect(ctx, x, y, pillW, pillH, pillH / 2);
   ctx.fill();
   ctx.strokeStyle = "rgba(163,230,53,0.35)";
@@ -101,17 +92,46 @@ export function drawEconomiaOverlay(ctx: CanvasRenderingContext2D, width: number
   roundedRect(ctx, x, y, pillW, pillH, pillH / 2);
   ctx.stroke();
 
-  const textX = x + pillH * 0.28 + leafSize + pillH * 0.24;
-  drawLeaf(ctx, x + pillH * 0.28 + leafSize / 2, y + pillH / 2, leafSize);
+  const textX = x + pillH * 0.26 + leafSize + pillH * 0.24;
+  drawFlower(ctx, x + pillH * 0.26 + leafSize / 2, y + pillH / 2, leafSize / 2, 0.95, true);
 
   ctx.textAlign = "left";
   ctx.fillStyle = "#ffffff";
   ctx.font = `800 ${nameSize}px system-ui, -apple-system, "Segoe UI", sans-serif`;
   ctx.textBaseline = "alphabetic";
   ctx.fillText("Économia", textX, y + pillH * 0.46);
-  ctx.fillStyle = "rgba(190,242,100,0.9)";
+  ctx.fillStyle = "rgba(190,242,100,0.92)";
   ctx.font = `600 ${urlSize}px ui-monospace, SFMono-Regular, Menlo, monospace`;
-  ctx.fillText(WATERMARK_DOMAIN, textX, y + pillH * 0.76);
+  ctx.fillText(sealLine, textX, y + pillH * 0.77);
+}
+
+/**
+ * Fleur à 6 pétales dessinée en vectoriel (aucune image externe).
+ * alpha faible = légère transparence voulue ; compact=true pour la pilule.
+ */
+function drawFlower(ctx: CanvasRenderingContext2D, cx: number, cy: number, radius: number, alpha = 0.08, compact = false) {
+  const petals = 6;
+  ctx.save();
+  ctx.translate(cx, cy);
+  for (let i = 0; i < petals; i++) {
+    ctx.rotate((Math.PI * 2) / petals);
+    const grad = ctx.createLinearGradient(0, 0, 0, -radius);
+    grad.addColorStop(0, compact ? `rgba(163,230,53,${Math.min(1, alpha)})` : `rgba(255,255,255,${alpha})`);
+    grad.addColorStop(1, compact ? `rgba(217,249,157,${Math.min(1, alpha * 0.75)})` : `rgba(163,230,53,${Math.max(0.03, alpha * 0.6)})`);
+    ctx.fillStyle = grad;
+    ctx.beginPath();
+    ctx.moveTo(0, -radius * 0.18);
+    ctx.bezierCurveTo(-radius * 0.42, -radius * 0.45, -radius * 0.30, -radius * 0.92, 0, -radius);
+    ctx.bezierCurveTo(radius * 0.30, -radius * 0.92, radius * 0.42, -radius * 0.45, 0, -radius * 0.18);
+    ctx.closePath();
+    ctx.fill();
+  }
+  // Cœur de la fleur
+  ctx.fillStyle = compact ? `rgba(250,250,200,${Math.min(1, alpha)})` : `rgba(190,242,100,${Math.max(0.05, alpha * 1.4)})`;
+  ctx.beginPath();
+  ctx.arc(0, 0, radius * 0.16, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.restore();
 }
 
 async function waitMetadata(video: HTMLVideoElement, src: string) {
@@ -135,7 +155,7 @@ async function waitMetadata(video: HTMLVideoElement, src: string) {
  * retourne le fichier ORIGINAL non modifié avec burnedIn=false :
  * la publication n'est jamais bloquée, l'overlay CSS du lecteur reste actif.
  */
-export async function burnInEconomiaWatermark(file: File): Promise<BurnInResult> {
+export async function burnInEconomiaWatermark(file: File, options?: BurnInOptions): Promise<BurnInResult> {
   if (!isVideoFile(file)) return { file, burnedIn: false, reason: "not-a-video" };
   if (typeof document === "undefined") return { file, burnedIn: false, reason: "recorder-unsupported" };
 
@@ -205,12 +225,13 @@ export async function burnInEconomiaWatermark(file: File): Promise<BurnInResult>
   });
 
   // Boucle de dessin : 1 frame dessinée par frame vidéo présentée
+  const sealCode = options?.sealCode;
   let stopped = false;
   const drawFrame = () => {
     if (stopped) return;
     try {
       ctx.drawImage(video, 0, 0, width, height);
-      drawEconomiaOverlay(ctx, width, height);
+      drawEconomiaOverlay(ctx, width, height, video.currentTime, sealCode);
     } catch {
       // frame corrompue : on continue d'enregistrer les autres
     }
