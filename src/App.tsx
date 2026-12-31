@@ -106,8 +106,9 @@ import {
   signInWithEmail,
   signUpWithEmail,
   signOutMember,
-  requestProfessionalVerification,
-  reviewVerificationRequest,
+  submitDoubleScan,
+  reviewDoubleScan,
+  getVerificationDocumentUrl,
   uploadPublicImage,
   uploadVideoFile,
   type VerificationRequest,
@@ -1249,7 +1250,7 @@ function AdminDashboard({
   onVideoStatus: (id: number, status: EducationalVideo["status"]) => void;
   onStoryStatus: (id: string, status: "published" | "hidden" | "rejected") => Promise<void> | void;
   onDeleteVideo: (id: number) => void;
-  onReviewVerification: (id: string, decision: "approved" | "rejected") => Promise<void> | void;
+  onReviewVerification: (id: string, decision: "approved" | "rejected", reason?: string) => Promise<void> | void;
   onCreateCertifiedUser: (input: { displayName: string; email: string; password: string; role: string }) => Promise<void> | void;
   onToggleUserVerification: (id: number) => void;
   onToggleUserStatus: (id: number) => void;
@@ -1258,6 +1259,20 @@ function AdminDashboard({
   const { t } = useLanguage();
   const [tab, setTab] = useState<"overview" | "products" | "videos" | "stories" | "users" | "verification" | "reports" | "disputes" | "payments">("overview");
   const [createUserOpen, setCreateUserOpen] = useState(false);
+  const [rejectingId, setRejectingId] = useState<string | null>(null);
+  const [rejectReason, setRejectReason] = useState("");
+  const [reviewBusy, setReviewBusy] = useState(false);
+  const [docError, setDocError] = useState("");
+  const openVerificationDoc = async (path?: string) => {
+    if (!path) return;
+    setDocError("");
+    try {
+      const url = /^https?:\/\//.test(path) ? path : await getVerificationDocumentUrl(path);
+      window.open(url, "_blank", "noopener,noreferrer");
+    } catch (error) {
+      setDocError(error instanceof Error ? error.message : "Accès au document impossible.");
+    }
+  };
   // Palette de commande admin : Ctrl/Cmd + K — sauts instantanés vers une section.
   const [searchOpen, setSearchOpen] = useState(false);
   useEffect(() => {
@@ -1538,19 +1553,50 @@ function AdminDashboard({
 
           {tab === "verification" && (
             <div>
-              <p className="text-xs font-black uppercase tracking-[0.18em] text-emerald-700">Confiance professionnelle</p>
-              <h1 className="mt-2 font-display text-3xl font-semibold text-emerald-950 sm:text-4xl">Demandes de certification</h1>
-              <p className="mt-2 max-w-2xl text-sm leading-6 text-stone-500">Vérifiez l'identité et l'existence de l'activité avant d'accorder un badge.</p>
+              <p className="text-xs font-black uppercase tracking-[0.18em] text-emerald-700">Confiance professionnelle — Double Scan</p>
+              <h1 className="mt-2 font-display text-3xl font-semibold text-emerald-950 sm:text-4xl">Certification des vendeurs</h1>
+              <p className="mt-2 max-w-2xl text-sm leading-6 text-stone-500">Deux portes. <span className="font-bold text-stone-700">Scan 1 — analyse automatique</span> (score explicable, calculé côté serveur). <span className="font-bold text-stone-700">Scan 2 — vous</span> : seul un humain Modération (MFA) peut accorder le badge, et chaque décision est journalisée.</p>
+              {docError && <p className="mt-3 rounded-xl border border-rose-200 bg-rose-50 px-4 py-2 text-xs font-bold text-rose-700">{docError}</p>}
               <div className="mt-8 space-y-4">
-                {verificationRequests.length ? verificationRequests.map((request) => (
-                  <div key={request.id} className={`rounded-2xl border bg-white p-5 ${request.status === "pending" ? "border-amber-200" : "border-stone-200 opacity-70"}`}>
-                    <div className="flex flex-col gap-5 lg:flex-row lg:items-start">
-                      <span className="grid h-12 w-12 shrink-0 place-items-center rounded-full bg-emerald-100 text-emerald-800"><UserCheck size={19} /></span>
-                      <div className="min-w-0 flex-1"><div className="flex flex-wrap items-center gap-2"><p className="font-black">{request.displayName}</p><span className="rounded-full bg-stone-100 px-2.5 py-1 text-[10px] font-bold">{request.role}</span><span className={`rounded-full px-2.5 py-1 text-[10px] font-black ${request.status === "pending" ? "bg-amber-50 text-amber-700" : request.status === "approved" ? "bg-emerald-50 text-emerald-700" : "bg-rose-50 text-rose-700"}`}>{request.status}</span></div><p className="mt-2 text-sm leading-6 text-stone-600">{request.note}</p><p className="mt-1 text-xs text-stone-400">{request.city || "Localisation non renseignée"} · {request.createdAt}</p>{request.documentUrl && <a href={request.documentUrl} target="_blank" rel="noreferrer" className="mt-2 inline-block text-xs font-bold text-emerald-800 underline">Voir le justificatif</a>}</div>
-                      {request.status === "pending" && <div className="grid shrink-0 grid-cols-2 gap-2"><button onClick={() => void onReviewVerification(request.id, "rejected")} className="min-h-11 rounded-xl bg-rose-50 px-4 text-xs font-black text-rose-700">Refuser</button><button onClick={() => void onReviewVerification(request.id, "approved")} className="min-h-11 rounded-xl bg-emerald-950 px-4 text-xs font-black text-white">Certifier</button></div>}
+                {verificationRequests.length ? verificationRequests.map((request) => {
+                  const scan = request.aiScan;
+                  const scoreTone = !scan ? "bg-stone-100 text-stone-500" : scan.verdict === "pass" ? "bg-emerald-100 text-emerald-800" : scan.verdict === "review" ? "bg-amber-100 text-amber-800" : "bg-rose-100 text-rose-800";
+                  return (
+                    <div key={request.id} className={`rounded-2xl border bg-white p-5 ${request.status === "pending" ? "border-amber-200" : "border-stone-200 opacity-70"}`}>
+                      <div className="flex flex-col gap-5 lg:flex-row lg:items-start">
+                        <span className="grid h-12 w-12 shrink-0 place-items-center rounded-full bg-emerald-100 text-emerald-800"><UserCheck size={19} /></span>
+                        <div className="min-w-0 flex-1">
+                          <div className="flex flex-wrap items-center gap-2"><p className="font-black">{request.displayName}</p><span className="rounded-full bg-stone-100 px-2.5 py-1 text-[10px] font-bold">{request.role}</span><span className={`rounded-full px-2.5 py-1 text-[10px] font-black ${request.status === "pending" ? "bg-amber-50 text-amber-700" : request.status === "approved" ? "bg-emerald-50 text-emerald-700" : "bg-rose-50 text-rose-700"}`}>{request.status}</span>{scan && <span className={`rounded-full px-2.5 py-1 text-[10px] font-black ${scoreTone}`}>IA {scan.score}/100 · {scan.verdict === "pass" ? "feu vert" : scan.verdict === "review" ? "à vérifier" : "dossier faible"}</span>}</div>
+                          <p className="mt-2 text-sm leading-6 text-stone-600">{request.note}</p>
+                          <p className="mt-1 text-xs text-stone-400">{request.city || "Localisation non renseignée"} · {request.createdAt}</p>
+                          <div className="mt-3 flex flex-wrap items-center gap-2">
+                            {request.documentUrl && <button onClick={() => void openVerificationDoc(request.documentUrl)} className="rounded-lg border border-stone-200 px-3 py-2 text-[11px] font-bold text-emerald-900 transition hover:border-emerald-500">📄 Pièce d'identité</button>}
+                            {request.documentUrl2 && <button onClick={() => void openVerificationDoc(request.documentUrl2)} className="rounded-lg border border-stone-200 px-3 py-2 text-[11px] font-bold text-emerald-900 transition hover:border-emerald-500">📄 Justificatif d'activité</button>}
+                          </div>
+                          {scan && (
+                            <div className="mt-3 rounded-xl border border-stone-100 bg-stone-50 p-3">
+                              <div className="flex items-center justify-between gap-2"><span className="text-[10px] font-black uppercase tracking-[0.16em] text-stone-500">Scan 1 — Détail IA</span><span className="text-[10px] font-bold text-stone-400">{scan.reasons.filter((r) => r.ok).length}/{scan.reasons.length} critères</span></div>
+                              <div className="mt-1.5 h-1.5 overflow-hidden rounded-full bg-stone-200"><div className={`h-full rounded-full ${scan.verdict === "pass" ? "bg-emerald-600" : scan.verdict === "review" ? "bg-amber-500" : "bg-rose-500"}`} style={{ width: `${scan.score}%` }} /></div>
+                              <ul className="mt-2 grid gap-1 text-[11px] leading-5 text-stone-600 min-[480px]:grid-cols-2">{scan.reasons.map((reason, index) => <li key={index} className="flex items-start gap-1.5"><span className={reason.ok ? "text-emerald-700" : "text-stone-400"}>{reason.ok ? "✓" : "○"}</span><span>{reason.label}</span></li>)}</ul>
+                            </div>
+                          )}
+                          {rejectingId === request.id && (
+                            <div className="mt-3 rounded-xl border border-rose-200 bg-rose-50/60 p-3">
+                              <label className="block text-[11px] font-bold text-rose-900">Motif du refus (obligatoire, ≥ 10 caractères)<textarea value={rejectReason} onChange={(e) => setRejectReason(e.target.value)} rows={2} className="mt-1 w-full resize-none rounded-lg border border-rose-200 bg-white px-3 py-2 text-xs outline-none focus:border-rose-400" placeholder="Ex : la pièce d'identité est illisible / le justificatif ne correspond pas à l'activité déclarée…" /></label>
+                              <div className="mt-2 flex gap-2"><button disabled={reviewBusy || rejectReason.trim().length < 10} onClick={async () => { setReviewBusy(true); try { await onReviewVerification(request.id, "rejected", rejectReason); setRejectingId(null); setRejectReason(""); } finally { setReviewBusy(false); } }} className="rounded-lg bg-rose-700 px-4 py-2 text-[11px] font-black text-white disabled:opacity-40">Confirmer le refus</button><button onClick={() => { setRejectingId(null); setRejectReason(""); }} className="rounded-lg px-4 py-2 text-[11px] font-bold text-stone-500">Annuler</button></div>
+                            </div>
+                          )}
+                        </div>
+                        {request.status === "pending" && rejectingId !== request.id && (
+                          <div className="grid shrink-0 grid-cols-2 gap-2 lg:grid-cols-1">
+                            <button disabled={reviewBusy} onClick={async () => { setReviewBusy(true); try { await onReviewVerification(request.id, "approved"); } finally { setReviewBusy(false); } }} className="min-h-11 rounded-xl bg-emerald-950 px-4 text-xs font-black text-white disabled:opacity-50">Certifier</button>
+                            <button disabled={reviewBusy} onClick={() => setRejectingId(request.id)} className="min-h-11 rounded-xl bg-rose-50 px-4 text-xs font-black text-rose-700 disabled:opacity-50">Refuser…</button>
+                          </div>
+                        )}
+                      </div>
                     </div>
-                  </div>
-                )) : <div className="rounded-2xl border border-stone-200 bg-white py-16 text-center text-sm text-stone-500">Aucune demande de certification.</div>}
+                  );
+                }) : <div className="rounded-2xl border border-stone-200 bg-white py-16 text-center text-sm text-stone-500">Aucune demande de certification pour l'instant.</div>}
               </div>
             </div>
           )}
@@ -3376,10 +3422,16 @@ export default function App() {
           setEducationalVideos((current) => current.filter((video) => video.id !== id));
           showToast("La vidéo a été retirée.");
         }}
-        onReviewVerification={async (id, decision) => {
-          if (isSupabaseConfigured) await reviewVerificationRequest(id, decision);
-          setVerificationRequests((current) => current.map((request) => request.id === id ? { ...request, status: decision } : request));
-          showToast(decision === "approved" ? "Le profil est maintenant certifié." : "La demande a été refusée.");
+        onReviewVerification={async (id, decision, reason) => {
+          try {
+            if (isSupabaseConfigured) await reviewDoubleScan(id, decision === "approved", reason);
+            setVerificationRequests((current) => current.map((request) => request.id === id ? { ...request, status: decision } : request));
+            showToast(decision === "approved" ? "Le profil est maintenant certifié (revue humaine journalisée)." : "La demande a été refusée et journalisée.");
+          } catch (error) {
+            const message = error instanceof Error ? error.message : "Revue impossible.";
+            showToast(message.includes("not_authorized") ? "MFA requis : activez la double authentification (AAL2) puis réessayez." : message, "neutral");
+            throw error;
+          }
         }}
         onCreateCertifiedUser={async (input) => {
           if (!isSupabaseConfigured) throw new Error("Supabase doit être configuré pour créer un compte certifié.");
@@ -3696,10 +3748,12 @@ export default function App() {
           onRequireAuth={() => setAuthOpen(true)}
           onPublish={() => navigate("/publier")}
           onEditProfile={() => setBusinessSpaceOpen(true)}
-          onRequestVerification={async (note) => {
-            if (isSupabaseConfigured) await requestProfessionalVerification(note);
+          onRequestVerification={async (note, documentUrl, documentUrl2) => {
+            if (!isSupabaseConfigured) return;
+            const scan = await submitDoubleScan(note, documentUrl, documentUrl2);
             setVerificationStatus("pending");
-            showToast("Votre demande de certification a été envoyée.");
+            showToast("Double Scan lancé — votre dossier est en revue humaine.");
+            return scan;
           }}
           onLogout={async () => {
             if (isSupabaseConfigured) await signOutMember();

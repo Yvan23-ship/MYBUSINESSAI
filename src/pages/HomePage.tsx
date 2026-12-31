@@ -552,7 +552,7 @@ export function HomePage({
               {[
                 { icon: ShieldCheck, label: "Trust Score public" },
                 { icon: Lock, label: "Escrow protégé jusqu'à la livraison" },
-                { icon: Sparkles, label: "Double Scan : vendeurs vérifiés" },
+                { icon: Sparkles, label: "Double Scan : IA + revue humaine" },
               ].map((chip, index) => (
                 <span key={index} className="inline-flex items-center gap-1.5 rounded-full border border-white/15 bg-emerald-950/60 px-3 py-1.5 text-[10px] font-bold uppercase tracking-wide text-lime-200 backdrop-blur-md sm:text-[11px]">
                   <chip.icon size={13} className="text-lime-300" />

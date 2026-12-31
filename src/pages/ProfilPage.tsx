@@ -1,6 +1,7 @@
 import { ProfilePanel } from "../components/ProfilePanel";
 import { Leaf } from "lucide-react";
 import type { Order, Product } from "../lib/marketplace";
+import type { DoubleScanResult } from "../lib/database";
 
 // Page /profil — espace membre : informations du compte, commandes, offres,
 // certification et portefeuille (via l'onglet Aperçu).
@@ -24,7 +25,7 @@ export function ProfilPage({
   onRequireAuth: () => void;
   onPublish: () => void;
   onEditProfile: () => void;
-  onRequestVerification: (note: string) => Promise<void> | void;
+  onRequestVerification: (note: string, documentUrl?: string, documentUrl2?: string) => Promise<DoubleScanResult | void> | DoubleScanResult | void;
   onLogout: () => Promise<void> | void;
 }) {
   return (

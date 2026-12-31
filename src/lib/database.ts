@@ -74,6 +74,14 @@ export type MemberProfile = {
   verificationStatus?: "pending" | "approved" | "rejected";
 };
 
+export type DoubleScanReason = { label: string; ok: boolean };
+export type DoubleScanResult = {
+  id?: string;
+  score: number;
+  verdict: "pass" | "review" | "fail";
+  reasons: DoubleScanReason[];
+};
+
 export type VerificationRequest = {
   id: string;
   requesterId: string;
@@ -82,6 +90,8 @@ export type VerificationRequest = {
   city?: string;
   note: string;
   documentUrl?: string;
+  documentUrl2?: string;
+  aiScan?: DoubleScanResult | null;
   status: "pending" | "approved" | "rejected";
   createdAt: string;
 };
@@ -592,40 +602,66 @@ export async function signOutMember() {
   if (error) throw error;
 }
 
-export async function requestProfessionalVerification(note: string, documentUrl?: string) {
+/** Upload d'une pièce justificative dans le bucket PRIVÉ verification-docs. Renvoie le chemin (pas une URL publique). */
+export async function uploadVerificationDocument(file: File): Promise<string> {
   if (!supabase) throw new Error("Supabase n'est pas configuré.");
-  const { data: authData } = await supabase.auth.getUser();
-  if (!authData.user) throw new Error("Vous devez être connecté.");
-  const { error } = await supabase.from("verification_requests").insert({
-    requester_id: authData.user.id,
-    note,
-    document_url: documentUrl || null,
+  const { data: userData } = await supabase.auth.getUser();
+  if (!userData.user) throw new Error("Vous devez être connecté.");
+  if (file.size > 8 * 1024 * 1024) throw new Error("Le fichier dépasse 8 Mo.");
+  const extension = file.name.split(".").pop()?.toLowerCase() || "pdf";
+  const path = `${userData.user.id}/${crypto.randomUUID()}.${extension}`;
+  const { error } = await supabase.storage.from("verification-docs").upload(path, file, { upsert: false, contentType: file.type });
+  if (error) throw new Error(error.message || "Le document n'a pas pu être envoyé.");
+  return path;
+}
+
+/** URL signée (5 min) pour consulter une pièce — propriétaire ou Modération (RLS storage). */
+export async function getVerificationDocumentUrl(path: string): Promise<string> {
+  if (!supabase) throw new Error("Supabase n'est pas configuré.");
+  const { data, error } = await supabase.storage.from("verification-docs").createSignedUrl(path, 300);
+  if (error || !data?.signedUrl) throw new Error(error?.message || "Accès au document impossible.");
+  return data.signedUrl;
+}
+
+/** Double Scan — Porte 1 (IA déterministe côté serveur). Renvoie le résultat du scan. */
+export async function submitDoubleScan(note: string, documentUrl?: string, documentUrl2?: string): Promise<DoubleScanResult> {
+  if (!supabase) throw new Error("Supabase n'est pas configuré.");
+  const { data, error } = await supabase.rpc("submit_double_scan", {
+    p_note: note,
+    p_document_url: documentUrl ?? null,
+    p_document_url_2: documentUrl2 ?? null,
   });
-  if (error) throw error;
+  if (error) throw new Error(error.message || "Le Double Scan a échoué.");
+  const scan = data as DoubleScanResult;
+  return { ...scan, reasons: scan.reasons ?? [] };
+}
+
+/** Double Scan — Porte 2 (revue humaine Modération, journalisée). */
+export async function reviewDoubleScan(id: string, approve: boolean, reason?: string) {
+  if (!supabase) throw new Error("Supabase n'est pas configuré.");
+  const { error } = await supabase.rpc("admin_double_scan_review", { p_request_id: id, p_approve: approve, p_reason: reason ?? null });
+  if (error) throw new Error(error.message || "Revue refusée.");
 }
 
 export async function fetchVerificationRequests(): Promise<VerificationRequest[]> {
   if (!supabase) return [];
   const { data, error } = await supabase
     .from("verification_requests")
-    .select("id, requester_id, note, document_url, status, created_at, requester:profiles!verification_requests_requester_id_fkey(display_name, role, city)")
+    .select("id, requester_id, note, document_url, document_url_2, ai_scan, status, created_at, requester:profiles!verification_requests_requester_id_fkey(display_name, role, city)")
     .order("created_at", { ascending: false });
   if (error) throw error;
   return (data ?? []).map((row: Record<string, unknown>) => {
     const requester = row.requester as { display_name?: string; role?: string; city?: string } | null;
+    const scan = row.ai_scan as DoubleScanResult | null | undefined;
     return {
       id: String(row.id), requesterId: String(row.requester_id), displayName: requester?.display_name ?? "Utilisateur",
       role: requester?.role ?? "buyer", city: requester?.city, note: String(row.note),
       documentUrl: row.document_url ? String(row.document_url) : undefined,
+      documentUrl2: row.document_url_2 ? String(row.document_url_2) : undefined,
+      aiScan: scan ?? null,
       status: String(row.status) as VerificationRequest["status"], createdAt: new Date(String(row.created_at)).toLocaleDateString("fr-FR"),
     };
   });
-}
-
-export async function reviewVerificationRequest(id: string, decision: "approved" | "rejected") {
-  if (!supabase) throw new Error("Supabase n'est pas configuré.");
-  const { error } = await supabase.rpc("review_verification_request", { target_request_id: id, decision });
-  if (error) throw error;
 }
 
 export async function createCertifiedUser(input: { email: string; password: string; displayName: string; role: string }) {

@@ -1,12 +1,12 @@
 import { useEffect, useState } from "react";
 import { motion } from "framer-motion";
 import type { LucideIcon } from "lucide-react";
-import { LoaderCircle, LogOut, PackageCheck, Settings, ShieldCheck, ShoppingCart, Star, Store } from "lucide-react";
+import { CheckCircle2, LoaderCircle, LogOut, PackageCheck, Settings, ShieldCheck, ShoppingCart, Star, Store, UploadCloud, XCircle } from "lucide-react";
 import { ModalShell } from "./ModalShell";
 import { WalletPanel } from "./WalletPanel";
 import { RealOrdersPanel } from "./OrdersPanels";
 import { AnimatedCounter } from "./AnimatedCounter";
-import { fetchBusinessStats, type BusinessStats } from "../lib/database";
+import { fetchBusinessStats, uploadVerificationDocument, type BusinessStats, type DoubleScanResult } from "../lib/database";
 import { formatPrice, type Order, type Product } from "../lib/marketplace";
 
 export function ProfilePanel({
@@ -30,7 +30,7 @@ export function ProfilePanel({
   products: Product[];
   onClose: () => void;
   onPublish: () => void;
-  onRequestVerification: (note: string) => Promise<void> | void;
+  onRequestVerification: (note: string, documentUrl?: string, documentUrl2?: string) => Promise<DoubleScanResult | void> | DoubleScanResult | void;
   onLogout: () => Promise<void> | void;
   onEditProfile?: () => void;
 }) {
@@ -39,6 +39,9 @@ export function ProfilePanel({
   const [verificationNote, setVerificationNote] = useState("");
   const [verificationLoading, setVerificationLoading] = useState(false);
   const [verificationError, setVerificationError] = useState("");
+  const [docIdentity, setDocIdentity] = useState<File | null>(null);
+  const [docActivity, setDocActivity] = useState<File | null>(null);
+  const [scanResult, setScanResult] = useState<DoubleScanResult | null>(null);
   const [buyerOrdersCount, setBuyerOrdersCount] = useState(0);
   const [sellerOrdersCount, setSellerOrdersCount] = useState(0);
   // Statistiques vendeur réelles (offres, ventes en escrow libéré, avis) — chargées depuis Supabase.
@@ -99,8 +102,11 @@ export function ProfilePanel({
                 setVerificationLoading(true);
                 setVerificationError("");
                 try {
-                  await onRequestVerification(verificationNote);
-                  setVerificationOpen(false);
+                  setScanResult(null);
+                  const identityPath = docIdentity ? await uploadVerificationDocument(docIdentity) : undefined;
+                  const activityPath = docActivity ? await uploadVerificationDocument(docActivity) : undefined;
+                  const result = await onRequestVerification(verificationNote, identityPath, activityPath);
+                  if (result) setScanResult(result); else setVerificationOpen(false);
                 } catch (error) {
                   setVerificationError(error instanceof Error ? error.message : "Demande impossible.");
                 } finally {
@@ -110,9 +116,44 @@ export function ProfilePanel({
               className="mt-5 border-t border-stone-200 pt-4"
             >
               <label className="block text-xs font-bold text-stone-600">Présentez votre activité et les éléments qui permettent de la vérifier<textarea value={verificationNote} onChange={(event) => setVerificationNote(event.target.value)} required minLength={10} rows={3} placeholder="Nom de l'activité, localisation, existence légale ou présence physique..." className="mt-2 w-full resize-none rounded-xl border border-stone-200 bg-white px-4 py-3 text-sm font-normal outline-none focus:border-emerald-700" /></label>
+              <div className="mt-4 grid gap-3 sm:grid-cols-2">
+                <label className="group flex cursor-pointer flex-col gap-1.5 rounded-xl border border-dashed border-stone-300 bg-white p-4 text-left transition hover:border-emerald-600">
+                  <span className="flex items-center gap-1.5 text-[11px] font-black uppercase tracking-wide text-stone-500"><UploadCloud size={13} /> Pièce d'identité</span>
+                  <span className="text-xs text-stone-500">CNI, passeport ou carte de séjour (image ou PDF, ≤ 8 Mo)</span>
+                  <span className="mt-1 truncate text-[11px] font-bold text-emerald-800">{docIdentity ? docIdentity.name : "Aucun fichier choisi"}</span>
+                  <input type="file" accept="image/*,application/pdf" className="sr-only" onChange={(event) => setDocIdentity(event.target.files?.[0] ?? null)} />
+                </label>
+                <label className="group flex cursor-pointer flex-col gap-1.5 rounded-xl border border-dashed border-stone-300 bg-white p-4 text-left transition hover:border-emerald-600">
+                  <span className="flex items-center gap-1.5 text-[11px] font-black uppercase tracking-wide text-stone-500"><UploadCloud size={13} /> Justificatif d'activité</span>
+                  <span className="text-xs text-stone-500">Registre de commerce, patente, facture énergie ou photo de la boutique</span>
+                  <span className="mt-1 truncate text-[11px] font-bold text-emerald-800">{docActivity ? docActivity.name : "Aucun fichier choisi"}</span>
+                  <input type="file" accept="image/*,application/pdf" className="sr-only" onChange={(event) => setDocActivity(event.target.files?.[0] ?? null)} />
+                </label>
+              </div>
+              <p className="mt-3 text-[11px] leading-5 text-stone-500">Double Scan : une première vérification automatique analyse vos documents et votre page entreprise, puis un humain (Modération) valide. Vos pièces restent privées.</p>
               {verificationError && <p className="mt-2 text-xs font-bold text-rose-700">{verificationError}</p>}
-              <button disabled={verificationLoading} className="mt-3 flex min-h-11 items-center gap-2 rounded-xl bg-emerald-950 px-5 text-xs font-black text-white disabled:opacity-50">{verificationLoading && <LoaderCircle size={15} className="animate-spin" />} Envoyer la demande</button>
+              <button disabled={verificationLoading} className="mt-3 flex min-h-11 items-center gap-2 rounded-xl bg-emerald-950 px-5 text-xs font-black text-white disabled:opacity-50">{verificationLoading && <LoaderCircle size={15} className="animate-spin" />} {verificationLoading ? "Analyse en cours…" : "Lancer le Double Scan"}</button>
             </form>
+          )}
+          {scanResult && (
+            <div className="mt-4 rounded-2xl border border-emerald-200 bg-white p-4">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <p className="text-[11px] font-black uppercase tracking-[0.18em] text-emerald-800">Scan 1 — Analyse automatique</p>
+                <span className={`rounded-full px-3 py-1 text-[11px] font-black ${scanResult.verdict === "pass" ? "bg-emerald-100 text-emerald-800" : scanResult.verdict === "review" ? "bg-amber-100 text-amber-800" : "bg-rose-100 text-rose-800"}`}>
+                  {scanResult.verdict === "pass" ? "Feu vert" : scanResult.verdict === "review" ? "À vérifier par un humain" : "Dossier insuffisant"} · {scanResult.score}/100
+                </span>
+              </div>
+              <div className="mt-2 h-2 overflow-hidden rounded-full bg-stone-100"><div className={`h-full rounded-full ${scanResult.verdict === "pass" ? "bg-emerald-600" : scanResult.verdict === "review" ? "bg-amber-500" : "bg-rose-500"}`} style={{ width: `${scanResult.score}%` }} /></div>
+              <ul className="mt-3 grid gap-1.5 text-xs text-stone-600 sm:grid-cols-2">
+                {scanResult.reasons.map((reason, index) => (
+                  <li key={index} className="flex items-start gap-1.5">
+                    {reason.ok ? <CheckCircle2 size={13} className="mt-0.5 shrink-0 text-emerald-700" /> : <XCircle size={13} className="mt-0.5 shrink-0 text-stone-400" />}
+                    <span>{reason.label}</span>
+                  </li>
+                ))}
+              </ul>
+              <p className="mt-3 border-t border-stone-100 pt-3 text-[11px] leading-5 text-stone-500"><span className="font-black text-stone-700">Scan 2 — Validation humaine.</span> Votre dossier (score IA + pièces) est transmis à la Modération. Personne d'autre ne peut vous certifier — le badge n'est accordé qu'après revue manuelle journalisée.</p>
+            </div>
           )}
         </div>
 
