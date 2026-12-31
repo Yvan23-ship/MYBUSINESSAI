@@ -14,7 +14,7 @@ const normalize = (value: string) =>
 
 // Formes minimales structurelles : évite d'importer les types locaux d'App.tsx.
 type UserHit = { id: number; name: string; role: string; location: string; verified: boolean; status: string };
-type ReportHit = { id: number; productTitle: string; reason: string; status: string };
+type ReportHit = { id: string; productTitle: string; reason: string; status: string };
 
 // Palette de commande de l'espace administrateur (Ctrl/Cmd + K) :
 // sauts instantanés vers les annonces, vidéos, utilisateurs, certifications et signalements.

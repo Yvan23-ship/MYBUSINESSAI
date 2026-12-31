@@ -1,4 +1,4 @@
-import { type FormEvent, useEffect, useMemo, useRef, useState } from "react";
+import { type FormEvent, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Routes, Route, Navigate, NavLink, useLocation, useNavigate } from "react-router-dom";
 import { AnimatedCounter } from "./components/AnimatedCounter";
 import { AnimatePresence, motion } from "framer-motion";
@@ -149,6 +149,8 @@ import { PlatformSettingsPanel } from "./components/PlatformSettingsPanel";
 import { TreasuryPanel } from "./components/TreasuryPanel";
 import { AnalyticsPanel } from "./components/AnalyticsPanel";
 import { SupportPanel } from "./components/SupportPanel";
+import { ModerationReportsPanel, type ModerationReport } from "./components/ModerationReportsPanel";
+import { submitReport } from "./lib/reports";
 import { ModeSwitch } from "./components/ModeSwitch";
 import { fetchMyMode, switchMode, userModeLabel, fetchPreservedSnapshot, type UserMode, type PreservedSnapshot } from "./lib/userMode";
 import { currentAssuranceLevel, heartbeatAdminSession, readStoredAdminSession, closeAdminSession, fetchMyAdminRoles, signOutAdmin, type AdminRole, type AdminSessionInfo } from "./lib/adminSecurity";
@@ -158,16 +160,6 @@ import { AdminSearch, type AdminSearchTarget } from "./components/AdminSearch";
 
 // Le type Notification local a été retiré : les notifications viennent désormais
 // systématiquement de la table Supabase notifications (voir NotificationRow, lib/notifications.ts).
-
-type Report = {
-  id: number;
-  productId: number;
-  productTitle: string;
-  reason: string;
-  reporter: string;
-  date: string;
-  status: "Ouvert" | "Résolu";
-};
 
 type AdminUser = {
   id: number;
@@ -360,27 +352,6 @@ const initialEducationalVideos: EducationalVideo[] = [
   },
 ];
 
-
-const initialReports: Report[] = [
-  {
-    id: 1,
-    productId: 4,
-    productTitle: "Sac en cuir artisanal",
-    reason: "L'utilisateur demande une vérification des photos.",
-    reporter: "Patrick M.",
-    date: "Aujourd'hui, 09:24",
-    status: "Ouvert",
-  },
-  {
-    id: 2,
-    productId: 7,
-    productTitle: "Panier de légumes de saison",
-    reason: "Le prix affiché ne correspondrait plus au prix annoncé.",
-    reporter: "Aïcha N.",
-    date: "Hier, 17:50",
-    status: "Ouvert",
-  },
-];
 
 const initialAdminUsers: AdminUser[] = [
   { id: 1, name: "Ferme Mboa Vert", role: "Producteur", location: "Douala", verified: true, status: "Actif", listings: 4 },
@@ -1232,7 +1203,6 @@ function AdminDashboard({
   videos,
   verificationRequests,
   users,
-  reports,
   stories,
   onBack,
   onProductStatus,
@@ -1244,14 +1214,14 @@ function AdminDashboard({
   onCreateCertifiedUser,
   onToggleUserVerification,
   onToggleUserStatus,
-  onResolveReport,
+  onNotify,
 }: {
   products: Product[];
   videos: EducationalVideo[];
   verificationRequests: VerificationRequest[];
   users: AdminUser[];
-  reports: Report[];
   stories: Story[];
+  onNotify: (message: string, tone?: "success" | "neutral") => void;
   onBack: () => void;
   onProductStatus: (id: number, status: Product["status"]) => void;
   onDeleteProduct: (id: number) => void;
@@ -1262,10 +1232,20 @@ function AdminDashboard({
   onCreateCertifiedUser: (input: { displayName: string; email: string; password: string; role: string }) => Promise<void> | void;
   onToggleUserVerification: (id: number) => void;
   onToggleUserStatus: (id: number) => void;
-  onResolveReport: (id: number) => void;
 }) {
   const { t } = useLanguage();
   const [tab, setTab] = useState<"overview" | "products" | "videos" | "stories" | "users" | "verification" | "reports" | "disputes" | "payments" | "settings">("overview");
+  // Signalements réels (RPC admin_support_reports) — source unique pour le badge, la recherche et l'onglet.
+  const [moderationReports, setModerationReports] = useState<ModerationReport[]>([]);
+  const [reportsLoading, setReportsLoading] = useState(true);
+  const loadModerationReports = useCallback(async () => {
+    if (!supabase) { setModerationReports([]); setReportsLoading(false); return; }
+    setReportsLoading(true);
+    const { data, error } = await supabase.rpc("admin_support_reports", { p_status: null, p_limit: 40 });
+    if (!error) setModerationReports((data as ModerationReport[] | null) ?? []);
+    setReportsLoading(false);
+  }, []);
+  useEffect(() => { void loadModerationReports(); }, [loadModerationReports]);
   const [createUserOpen, setCreateUserOpen] = useState(false);
   const [rejectingId, setRejectingId] = useState<string | null>(null);
   const [rejectReason, setRejectReason] = useState("");
@@ -1298,7 +1278,13 @@ function AdminDashboard({
     setSearchOpen(false);
     window.scrollTo({ top: 0 });
   };
-  const openReports = reports.filter((report) => report.status === "Ouvert");
+  const openReports = moderationReports.filter((report) => report.status === "open" || report.status === "Ouvert");
+  const searchReports = moderationReports.map((report) => ({
+    id: report.id,
+    productTitle: report.target_label || "Contenu signalé",
+    reason: report.reason,
+    status: report.status === "open" ? "Ouvert" : report.status === "reviewing" ? "En examen" : report.status === "resolved" ? "Résolu" : "Classé",
+  }));
   const navigation = [
     { value: "overview" as const, label: "Vue d'ensemble", icon: LayoutDashboard },
     { value: "products" as const, label: "Annonces", icon: Store },
@@ -1335,7 +1321,7 @@ function AdminDashboard({
         videos={videos}
         users={users}
         verificationRequests={verificationRequests}
-        reports={reports}
+        reports={searchReports}
         onNavigate={goToSection}
       />
       <header className="sticky top-0 z-40 border-b border-stone-200 bg-white/90 backdrop-blur-xl">
@@ -1400,10 +1386,11 @@ function AdminDashboard({
                     {openReports.map((report) => (
                       <div key={report.id} className="flex gap-4 py-4 first:pt-0">
                         <span className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-rose-50 text-rose-700"><Flag size={17} /></span>
-                        <div className="min-w-0 flex-1"><p className="truncate text-sm font-bold">{report.productTitle}</p><p className="mt-1 text-xs leading-5 text-stone-500">{report.reason}</p></div>
+                        <div className="min-w-0 flex-1"><p className="truncate text-sm font-bold">{report.target_label || "Contenu signalé"}</p><p className="mt-1 text-xs leading-5 text-stone-500">{report.reason}</p></div>
                         <button onClick={() => setTab("reports")} className="text-xs font-bold text-emerald-800">Examiner</button>
                       </div>
                     ))}
+                    {openReports.length === 0 && <p className="py-6 text-center text-sm text-stone-400">Aucun signalement ouvert. Tout est en ordre.</p>}
                   </div>
                 </div>
                 <div className="rounded-2xl bg-emerald-950 p-6 text-white">
@@ -1611,17 +1598,7 @@ function AdminDashboard({
           )}
 
           {tab === "reports" && (
-            <div>
-              <p className="text-xs font-black uppercase tracking-[0.18em] text-emerald-700">Confiance et sécurité</p>
-              <h1 className="mt-2 font-display text-3xl font-semibold text-emerald-950 sm:text-4xl">Signalements</h1>
-              <div className="mt-8 space-y-4">
-                {reports.map((report) => (
-                  <div key={report.id} className={`rounded-2xl border bg-white p-5 sm:p-6 ${report.status === "Ouvert" ? "border-rose-200" : "border-stone-200 opacity-65"}`}>
-                    <div className="flex flex-col gap-5 sm:flex-row sm:items-start"><span className={`grid h-12 w-12 shrink-0 place-items-center rounded-full ${report.status === "Ouvert" ? "bg-rose-50 text-rose-700" : "bg-stone-100 text-stone-400"}`}><Flag size={19} /></span><div className="min-w-0 flex-1"><div className="flex flex-wrap items-center gap-2"><h3 className="min-w-0 font-bold">{report.productTitle}</h3><span className="rounded-full bg-stone-100 px-2.5 py-1 text-[10px] font-black">{report.status}</span></div><p className="mt-2 text-sm leading-6 text-stone-600">{report.reason}</p><p className="mt-1 text-xs text-stone-400">Signalé par {report.reporter} · {report.date}</p></div>{report.status === "Ouvert" && <div className="grid w-full shrink-0 grid-cols-1 gap-2 min-[420px]:grid-cols-2 sm:w-auto sm:grid-cols-1 lg:grid-cols-2"><button onClick={() => onProductStatus(report.productId, "Masqué")} className="min-h-11 rounded-xl bg-rose-50 px-4 py-2.5 text-xs font-black text-rose-700">Masquer l'offre</button><button onClick={() => onResolveReport(report.id)} className="min-h-11 rounded-xl bg-emerald-950 px-4 py-2.5 text-xs font-black text-white">Marquer résolu</button></div>}</div>
-                  </div>
-                ))}
-              </div>
-            </div>
+            <ModerationReportsPanel reports={moderationReports} loading={reportsLoading} onRefresh={loadModerationReports} onNotify={onNotify} />
           )}
 
           {tab === "disputes" && <AdminDisputesPanel />}
@@ -2937,7 +2914,6 @@ export default function App() {
   const [adminRoles, setAdminRoles] = useState<AdminRole[]>([]);
   const [activeMode, setActiveMode] = useState<UserMode | null>(null);
   const [adminSession, setAdminSession] = useState<AdminSessionInfo | null>(null);
-  const [reports, setReports] = useState<Report[]>(initialReports);
   const [adminStories, setAdminStories] = useState<Story[]>([]);
   const [adminUsers, setAdminUsers] = useState<AdminUser[]>(initialAdminUsers);
   const [aiOpen, setAiOpen] = useState(false);
@@ -3404,8 +3380,8 @@ export default function App() {
         videos={educationalVideos}
         verificationRequests={verificationRequests}
         users={adminUsers}
-        reports={reports}
         stories={adminStories}
+        onNotify={showToast}
         onBack={handleAdminLogout}
         onProductStatus={async (id, status) => {
           const product = products.find((item) => item.id === id);
@@ -3476,7 +3452,6 @@ export default function App() {
         }}
         onToggleUserVerification={(id) => setAdminUsers((current) => current.map((user) => user.id === id ? { ...user, verified: !user.verified } : user))}
         onToggleUserStatus={(id) => setAdminUsers((current) => current.map((user) => user.id === id ? { ...user, status: user.status === "Actif" ? "Suspendu" : "Actif" } : user))}
-        onResolveReport={(id) => setReports((current) => current.map((report) => report.id === id ? { ...report, status: "Résolu" } : report))}
         />
       </>
     );
@@ -3953,17 +3928,11 @@ export default function App() {
               setSelectedProduct(null);
             }}
             onReport={() => {
-              setReports((current) => [{
-                id: Date.now(),
-                productId: selectedProduct.id,
-                productTitle: selectedProduct.title,
-                reason: "Cette offre a été signalée depuis la marketplace.",
-                reporter: userName || "Visiteur",
-                date: "À l'instant",
-                status: "Ouvert",
-              }, ...current]);
-              setSelectedProduct(null);
-              showToast("Merci. Le signalement sera examiné.");
+              const targetId = selectedProduct.databaseId;
+              if (!targetId) { showToast("Cette offre de démonstration ne peut pas être signalée.", "neutral"); return; }
+              void submitReport({ target: { kind: "listing", id: targetId }, reason: "Signalement depuis la marketplace", details: `Offre signalée : ${selectedProduct.title}` })
+                .then(() => { setSelectedProduct(null); showToast("Merci. Le signalement sera examiné par l'équipe de modération."); })
+                .catch((error) => showToast(error instanceof Error ? error.message : "Le signalement n'a pas pu être enregistré.", "neutral"));
             }}
             onShare={() => void sharePublication("offre", selectedProduct.databaseId || String(selectedProduct.id), selectedProduct.title, selectedProduct.status === "En attente")}
             onOpenSellerProfile={() => {

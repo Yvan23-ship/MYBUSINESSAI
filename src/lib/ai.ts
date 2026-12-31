@@ -142,3 +142,36 @@ export async function extractSearchCriteria(query: string): Promise<SearchCriter
   if (!data?.criteria) throw new Error("Réponse IA invalide.");
   return data.criteria as SearchCriteria;
 }
+
+// ------------------------------------------------------------------
+// Modération IA des signalements (5e IA). AVIS UNIQUEMENT : l'équipe de
+// modération garde la décision finale (aucun masque/suppression automatique).
+// Réservé aux rôles support / modération / administration (vérifié côté serveur).
+// ------------------------------------------------------------------
+
+export type ModerationTriage = {
+  severity: "low" | "medium" | "high";
+  category: string;
+  summary: string;
+  suggested_action: "none" | "monitor" | "hide" | "delete";
+  explanation: string;
+  confidence: number;
+  model: string | null;
+};
+
+export async function triageReportWithAi(input: {
+  reason: string;
+  details?: string | null;
+  targetLabel?: string | null;
+}): Promise<ModerationTriage> {
+  if (!supabase) throw new Error("Supabase non configuré.");
+
+  const { data, error } = await supabase.functions.invoke("ai-moderation", {
+    body: { reason: input.reason, details: input.details ?? null, targetLabel: input.targetLabel ?? null },
+  });
+
+  if (error) throw new Error(error.message || "Impossible de joindre la modération IA.");
+  if (data?.error) throw new Error(String(data.error));
+  if (!data?.triage) throw new Error("Réponse IA invalide.");
+  return data.triage as ModerationTriage;
+}
