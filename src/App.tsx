@@ -2,6 +2,7 @@ import { type FormEvent, useEffect, useMemo, useRef, useState } from "react";
 import { Routes, Route, Navigate, NavLink, useLocation, useNavigate } from "react-router-dom";
 import { AnimatedCounter } from "./components/AnimatedCounter";
 import { AnimatePresence, motion } from "framer-motion";
+import confetti from "canvas-confetti";
 import type { LucideIcon } from "lucide-react";
 import {
   ArrowLeft,
@@ -33,6 +34,7 @@ import {
   MessageCircle,
   PackageCheck,
   Play,
+  Search,
   Plus,
   Send,
   Share2,
@@ -132,6 +134,8 @@ import {
 } from "./lib/database";
 import { BusinessPostCard } from "./components/BusinessPostCard";
 import { BootSplash } from "./components/BootSplash";
+import { ScrollProgress } from "./components/ScrollProgress";
+import { GlobalSearch } from "./components/GlobalSearch";
 
 // Le type Notification local a été retiré : les notifications viennent désormais
 // systématiquement de la table Supabase notifications (voir NotificationRow, lib/notifications.ts).
@@ -2850,6 +2854,19 @@ export default function App() {
     return () => window.removeEventListener("scroll", onScroll);
   }, []);
 
+  // Palette de commande : Ctrl/Cmd + K ouvre la recherche globale
+  const [searchOpen, setSearchOpen] = useState(false);
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      if ((event.metaKey || event.ctrlKey) && (event.key === "k" || event.key === "K")) {
+        event.preventDefault();
+        setSearchOpen((current) => !current);
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
+
   useEffect(() => {
     if (!isSupabaseConfigured) return;
     void fetchPublicListings()
@@ -3031,8 +3048,28 @@ export default function App() {
     }
   };
 
-  const showToast = (message: string, tone: "success" | "neutral" = "success") =>
+  // Célébration discrète façon app sociale sur les étapes importantes.
+  const fireConfetti = () => {
+    try {
+      confetti({
+        particleCount: 55,
+        spread: 80,
+        startVelocity: 26,
+        scalar: 0.82,
+        ticks: 150,
+        origin: { y: 0.82 },
+        disableForReducedMotion: true,
+        colors: ["#bef264", "#064e3b", "#f59e0b", "#34d399", "#ffffff"],
+      });
+    } catch {
+      // la célébration ne doit jamais bloquer une action
+    }
+  };
+
+  const showToast = (message: string, tone: "success" | "neutral" = "success", celebrate = false) => {
+    if (celebrate && tone === "success") fireConfetti();
     setToast({ message, tone });
+  };
 
   // Ouvre une annonce par son identifiant de base (stories, liens partagés) :
   // réutilise l'annonce déjà chargée sinon va la chercher dans Supabase.
@@ -3151,6 +3188,7 @@ export default function App() {
     return (
       <>
         <BootSplash />
+        <ScrollProgress />
         <AdminDashboard
         products={products}
         videos={educationalVideos}
@@ -3231,6 +3269,16 @@ export default function App() {
   return (
     <div className="min-h-screen overflow-x-hidden bg-[#f7f5ed] text-stone-900">
       <BootSplash />
+      <ScrollProgress />
+      <GlobalSearch
+        open={searchOpen}
+        onClose={() => setSearchOpen(false)}
+        products={products}
+        videos={educationalVideos}
+        onOpenProduct={(product) => { setSearchOpen(false); setSelectedProduct(product); }}
+        onOpenVideo={(video) => { setSearchOpen(false); setSelectedVideo(video); }}
+        onOpenBusiness={(ownerId) => { setSearchOpen(false); setViewingProfileId(ownerId); }}
+      />
       <header className={`fixed inset-x-0 top-0 z-50 border-b backdrop-blur-xl transition-shadow duration-300 ${userName ? `border-stone-200 bg-[#faf9f4]/95 text-emerald-950 ${headerElevated ? "shadow-lg shadow-stone-900/10" : "shadow-sm"}` : `border-white/10 bg-emerald-950/90 text-white ${headerElevated ? "shadow-lg shadow-black/40" : ""}`}`}>
         <div className="mx-auto flex h-[68px] max-w-[1600px] items-center justify-between px-4 sm:h-[72px] sm:px-6 lg:px-8 xl:px-12">
           <button type="button" onClick={goHome} aria-label="Économia — accueil">
@@ -3279,6 +3327,15 @@ export default function App() {
                 <Wallet size={19} />
               </button>
             )}
+            <button
+              type="button"
+              onClick={() => setSearchOpen(true)}
+              className={headerIconClass}
+              aria-label="Recherche globale (Ctrl K)"
+              title="Recherche globale (Ctrl K)"
+            >
+              <Search size={19} />
+            </button>
             <button
               type="button"
               onClick={() => setNotificationsOpen(true)}
@@ -3480,7 +3537,7 @@ export default function App() {
           onPublishOpportunity={() => setOpportunityComposerOpen(true)}
           onPublishVideo={handleVideoPublishClick}
           onOpenBusinessSpace={() => setBusinessSpaceOpen(true)}
-          onStoryPublished={() => showToast("Votre story est en ligne pour 24 heures.")}
+          onStoryPublished={() => showToast("Votre story est en ligne pour 24 heures.", "success", true)}
         />} />
         <Route path="/messages" element={<MessagesPage
           context={messageContext}
@@ -3637,7 +3694,7 @@ export default function App() {
                     unitPrice: selectedProduct.price,
                   });
                   setPaymentOrderId(orderId);
-                  showToast(`Commande créée — réglez ${selectedProduct.seller} par Mobile Money.`);
+                  showToast(`Commande créée — réglez ${selectedProduct.seller} par Mobile Money.`, "success", true);
                 } catch (error) {
                   showToast(error instanceof Error ? error.message : "Impossible de créer la commande.");
                   return;
@@ -3654,7 +3711,7 @@ export default function App() {
                   date: "Aujourd'hui",
                 };
                 setOrders((current) => [order, ...current]);
-                showToast(`Demande envoyée à ${selectedProduct.seller}.`);
+                showToast(`Demande envoyée à ${selectedProduct.seller}.`, "success", true);
               }
               // La vraie notification pour le vendeur est créée côté base par le trigger
               // orders_notify_seller — rien à pousser localement ici.
@@ -3747,7 +3804,7 @@ export default function App() {
               setPublishOpen(false);
               setCategory("Tous");
               setFavoritesOnly(false);
-              if (!isSupabaseConfigured || savedInDatabase) showToast(savedInDatabase ? "Votre offre est publiée et visible par tous. L'administration peut la masquer si elle est hors sujet." : "Votre offre est publiée en mode démonstration.");
+              if (!isSupabaseConfigured || savedInDatabase) showToast(savedInDatabase ? "Votre offre est publiée et visible par tous. L'administration peut la masquer si elle est hors sujet." : "Votre offre est publiée en mode démonstration.", "success", true);
               scrollToMarketplace();
             }}
           />
@@ -3775,7 +3832,7 @@ export default function App() {
               }
               setEducationalVideos((current) => [{ ...video, databaseId, videoUrl, uploadFile: undefined }, ...current]);
                 setVideoPublishOpen(false);
-              showToast(savedInDatabase ? "Vidéo enregistrée et envoyée à la modération." : "Vidéo ajoutée en mode démonstration.");
+              showToast(savedInDatabase ? "Vidéo enregistrée et envoyée à la modération." : "Vidéo ajoutée en mode démonstration.", "success", true);
               navigate("/savoir-faire");
             }}
           />
@@ -3845,7 +3902,7 @@ export default function App() {
             onClose={() => setOpportunityComposerOpen(false)}
             onCreated={() => {
               setOpportunityComposerOpen(false);
-              showToast("Votre opportunité est en ligne. La communauté peut désormais la voir.");
+              showToast("Votre opportunité est en ligne. La communauté peut désormais la voir.", "success", true);
             }}
           />
         )}
