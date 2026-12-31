@@ -218,6 +218,8 @@ export type BusinessStats = {
   totalRevenue: number;
   averageRating: number;
   reviewsCount: number;
+  viewsTotal: number;
+  favoritesTotal: number;
 };
 
 /**
@@ -227,11 +229,12 @@ export type BusinessStats = {
 export async function fetchBusinessStats(): Promise<BusinessStats> {
   const client = requireSupabase();
   const { data: authData } = await client.auth.getUser();
-  if (!authData.user) return { activeListings: 0, completedOrders: 0, pendingOrders: 0, totalRevenue: 0, averageRating: 0, reviewsCount: 0 };
+  if (!authData.user) return { activeListings: 0, completedOrders: 0, pendingOrders: 0, totalRevenue: 0, averageRating: 0, reviewsCount: 0, viewsTotal: 0, favoritesTotal: 0 };
   const sellerId = authData.user.id;
 
-  const [{ count: activeListings }, { data: orders }, { data: reviews }] = await Promise.all([
+  const [{ count: activeListings }, { data: listingSums }, { data: orders }, { data: reviews }] = await Promise.all([
     client.from("listings").select("id", { count: "exact", head: true }).eq("seller_id", sellerId).eq("status", "published"),
+    client.from("listings").select("view_count, favorite_count").eq("seller_id", sellerId),
     client.from("orders").select("status, total_amount, escrow_status").eq("seller_id", sellerId),
     client.from("reviews").select("rating").eq("reviewed_user_id", sellerId),
   ]);
@@ -244,6 +247,9 @@ export async function fetchBusinessStats(): Promise<BusinessStats> {
   const ratings = (reviews ?? []).map((r: any) => Number(r.rating));
   const averageRating = ratings.length ? ratings.reduce((a, b) => a + b, 0) / ratings.length : 0;
 
+  const viewsTotal = (listingSums ?? []).reduce((sum: number, row: any) => sum + Number(row.view_count ?? 0), 0);
+  const favoritesTotal = (listingSums ?? []).reduce((sum: number, row: any) => sum + Number(row.favorite_count ?? 0), 0);
+
   return {
     activeListings: activeListings ?? 0,
     completedOrders,
@@ -251,6 +257,8 @@ export async function fetchBusinessStats(): Promise<BusinessStats> {
     totalRevenue,
     averageRating,
     reviewsCount: ratings.length,
+    viewsTotal,
+    favoritesTotal,
   };
 }
 

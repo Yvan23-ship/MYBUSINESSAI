@@ -139,8 +139,9 @@ import { AdminSessionBar } from "./components/AdminSessionBar";
 import { ModerationPanel } from "./components/ModerationPanel";
 import { TreasuryPanel } from "./components/TreasuryPanel";
 import { AnalyticsPanel } from "./components/AnalyticsPanel";
+import { SupportPanel } from "./components/SupportPanel";
 import { ModeSwitch } from "./components/ModeSwitch";
-import { fetchMyMode, switchMode, userModeLabel, type UserMode } from "./lib/userMode";
+import { fetchMyMode, switchMode, userModeLabel, fetchPreservedSnapshot, type UserMode, type PreservedSnapshot } from "./lib/userMode";
 import { currentAssuranceLevel, heartbeatAdminSession, readStoredAdminSession, closeAdminSession, fetchMyAdminRoles, signOutAdmin, type AdminRole, type AdminSessionInfo } from "./lib/adminSecurity";
 import { LanguageToggle } from "./components/LanguageToggle";
 import { useLanguage } from "./lib/i18n";
@@ -2049,6 +2050,7 @@ function BusinessDashboard({ business, onUpdated }: { business: BusinessProfile;
   const [uploadingLogo, setUploadingLogo] = useState(false);
   const [uploadingCover, setUploadingCover] = useState(false);
   const [currentBusiness, setCurrentBusiness] = useState(business);
+  const [preserve, setPreserve] = useState<PreservedSnapshot | null>(null);
 
   const refreshPosts = () => {
     setPostsLoading(true);
@@ -2057,6 +2059,7 @@ function BusinessDashboard({ business, onUpdated }: { business: BusinessProfile;
 
   useEffect(() => {
     fetchBusinessStats().then(setStats).catch(() => setErrorMessage("Statistiques indisponibles pour le moment."));
+    fetchPreservedSnapshot().then(setPreserve).catch(() => undefined);
     refreshPosts();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -2095,7 +2098,9 @@ function BusinessDashboard({ business, onUpdated }: { business: BusinessProfile;
     { label: "Annonces actives", value: stats.activeListings, icon: Store },
     { label: "Commandes en cours", value: stats.pendingOrders, icon: PackageCheck },
     { label: "Ventes terminées", value: stats.completedOrders, icon: Check },
-    { label: "Chiffre d'affaires reçu", value: stats.totalRevenue, icon: ShoppingCart, isCurrency: true },
+    { label: "CA encaissé (Escrow)", value: stats.totalRevenue, icon: ShoppingCart, isCurrency: true },
+    { label: "Vues de mes annonces", value: stats.viewsTotal, icon: Eye },
+    { label: "Favoris reçus", value: stats.favoritesTotal, icon: Heart },
   ] : [];
 
   return (
@@ -2156,11 +2161,30 @@ function BusinessDashboard({ business, onUpdated }: { business: BusinessProfile;
 
       {business.description && !editOpen && <p className="mt-4 max-w-2xl text-sm leading-6 text-stone-600">{business.description}</p>}
 
+      {/* Cockpit trésorerie + réputation (données réelles) */}
+      <div className="mt-5 grid gap-3 sm:grid-cols-[1.4fr_1fr]">
+        <div className="relative overflow-hidden rounded-2xl bg-emerald-950 p-4 text-white">
+          <div aria-hidden="true" className="pointer-events-none absolute -right-10 -top-10 h-36 w-36 rounded-full bg-lime-400/15 blur-3xl" />
+          <p className="text-[10px] font-black uppercase tracking-[0.18em] text-lime-300/90">Ma trésorerie</p>
+          <p className="mt-2 font-display text-3xl font-black tabular-nums text-white">{preserve?.walletBalance != null ? formatPrice(Number(preserve.walletBalance)) : "—"}</p>
+          <p className="mt-1 flex items-center gap-1.5 text-[10px] font-semibold text-white/55"><Wallet size={11} className="text-lime-300/80" /> Solde disponible · conservé quel que soit le mode</p>
+        </div>
+        <div className="rounded-2xl border border-emerald-900/15 bg-white p-4">
+          <div className="flex items-center justify-between">
+            <p className="text-[10px] font-black uppercase tracking-[0.18em] text-emerald-800/80">Trust Score</p>
+            <ShieldCheck size={16} className="text-emerald-700" />
+          </div>
+          <p className="mt-1 font-display text-3xl font-black tabular-nums text-emerald-950">{preserve?.trustScore ?? 50}<span className="text-base font-bold text-stone-400">/100</span></p>
+          <div className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-stone-100"><div className="h-full rounded-full bg-gradient-to-r from-emerald-600 to-lime-400 transition-all duration-700" style={{ width: `${Math.min(100, Math.max(0, preserve?.trustScore ?? 50))}%` }} /></div>
+          <p className="mt-1.5 text-[10px] font-semibold text-stone-500">{(preserve?.trustScore ?? 50) >= 75 ? "Niveau Top Vendeur atteint" : `Encore ${Math.max(0, 75 - (preserve?.trustScore ?? 50))} pts pour le badge Top Vendeur`}</p>
+        </div>
+      </div>
+
       <p className="mt-8 text-xs font-black uppercase tracking-[0.14em] text-emerald-700">Tableau de bord (données réelles)</p>
       {!stats ? (
         <div className="py-10 text-center"><LoaderCircle size={20} className="mx-auto animate-spin text-stone-400" /></div>
       ) : (
-        <div className="mt-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+        <div className="mt-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
           {metricCards.map(({ label, value, icon: Icon, isCurrency }) => (
             <div key={label} className="rounded-2xl border border-stone-200 bg-white p-5">
               <Icon size={18} className="text-emerald-700" />
@@ -2188,6 +2212,58 @@ function BusinessDashboard({ business, onUpdated }: { business: BusinessProfile;
           </div>
         </div>
       )}
+
+      {stats && (() => {
+        const trust = preserve?.trustScore ?? 50;
+        const suggestions: Array<{ icon: LucideIcon; tone: string; text: string }> = [];
+        if (stats.pendingOrders > 0) suggestions.push({ icon: PackageCheck, tone: "bg-amber-50 text-amber-700 border-amber-200", text: `${stats.pendingOrders} commande(s) attendent votre confirmation — l'Escrow patiente, le client non.` });
+        if (stats.activeListings === 0) suggestions.push({ icon: Store, tone: "bg-rose-50 text-rose-700 border-rose-200", text: "Aucune annonce active — publiez votre premier produit pour ouvrir la boutique." });
+        if (stats.completedOrders < 5) suggestions.push({ icon: TrendingUp, tone: "bg-emerald-50 text-emerald-800 border-emerald-200", text: `Plus que ${5 - stats.completedOrders} vente(s) complétée(s) pour les 5 transactions du badge Top Vendeur.` });
+        if (trust < 75) suggestions.push({ icon: ShieldCheck, tone: "bg-lime-50 text-lime-800 border-lime-200", text: `Trust Score à ${trust}/100 — honorez vos commandes pour franchir le palier 75.` });
+        if (stats.viewsTotal === 0 && stats.activeListings > 0) suggestions.push({ icon: Eye, tone: "bg-stone-50 text-stone-600 border-stone-200", text: "Vos annonces n'ont pas encore été vues — partagez votre page sur WhatsApp pour amorcer la pompe." });
+        if (stats.averageRating >= 4 && stats.reviewsCount >= 3) suggestions.push({ icon: Star, tone: "bg-emerald-50 text-emerald-800 border-emerald-200", text: `Réputation ${stats.averageRating.toFixed(1)}/5 sur ${stats.reviewsCount} avis — mettez-la en avant dans vos publications.` });
+        const shown = suggestions.slice(0, 3);
+        const funnel = [
+          { label: "Vues", value: stats.viewsTotal },
+          { label: "Favoris", value: stats.favoritesTotal },
+          { label: "Commandes", value: stats.pendingOrders + stats.completedOrders },
+        ];
+        const funnelMax = Math.max(1, ...funnel.map((step) => step.value));
+        return (
+          <div className="mt-4 grid gap-3 lg:grid-cols-2">
+            <div className="rounded-2xl border border-stone-200 bg-white p-4">
+              <p className="text-[10px] font-black uppercase tracking-[0.18em] text-emerald-800/80">À faire aujourd'hui</p>
+              {shown.length ? (
+                <ul className="mt-2 space-y-2">
+                  {shown.map((item, index) => (
+                    <li key={index} className={`flex items-start gap-2.5 rounded-xl border p-2.5 text-[11px] font-semibold leading-5 ${item.tone}`}>
+                      <item.icon size={15} className="mt-0.5 shrink-0" />
+                      <span>{item.text}</span>
+                    </li>
+                  ))}
+                </ul>
+              ) : (
+                <p className="mt-2 flex items-center gap-2 rounded-xl border border-emerald-200 bg-emerald-50 p-3 text-[11px] font-semibold text-emerald-800"><CheckCircle2 size={15} /> Tout est en ordre — votre boutique tourne rond.</p>
+              )}
+            </div>
+            <div className="rounded-2xl border border-stone-200 bg-white p-4">
+              <p className="text-[10px] font-black uppercase tracking-[0.18em] text-emerald-800/80">Tunnel d'achat</p>
+              <ol className="mt-3 space-y-2.5">
+                {funnel.map((step, index) => (
+                  <li key={index}>
+                    <div className="flex items-baseline justify-between text-[11px]">
+                      <span className="font-semibold text-stone-600">{step.label}</span>
+                      <span className="font-display text-sm font-black tabular-nums text-emerald-950">{step.value.toLocaleString("fr-FR")}</span>
+                    </div>
+                    <div className="mt-1 h-2 w-full overflow-hidden rounded-full bg-stone-100"><div className="h-full rounded-full bg-gradient-to-r from-emerald-700 to-lime-400 transition-all duration-700" style={{ width: `${Math.max(3, (step.value / funnelMax) * 100)}%` }} /></div>
+                  </li>
+                ))}
+              </ol>
+              <p className="mt-3 text-[10px] leading-4 text-stone-400">Vues → Favoris → Commandes, calculé sur vos annonces réelles. L'Escrow protège chaque transaction jusqu'à la livraison.</p>
+            </div>
+          </div>
+        );
+      })()}
 
       <div className="mt-10">
         <p className="text-xs font-black uppercase tracking-[0.14em] text-emerald-700">Publications</p>
@@ -3241,6 +3317,7 @@ export default function App() {
         <ModerationPanel onNotify={showToast} />
         <TreasuryPanel onNotify={showToast} />
         <AnalyticsPanel onNotify={showToast} />
+        <SupportPanel onNotify={showToast} />
         <AdminDashboard
         products={products}
         videos={educationalVideos}
