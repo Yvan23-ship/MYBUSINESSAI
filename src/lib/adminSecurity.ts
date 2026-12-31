@@ -84,10 +84,15 @@ export async function adminLogin(email: string, password: string): Promise<{ use
 // ---------- MFA TOTP ----------
 
 export async function listMfaFactors() {
-  if (!supabase) return { totp: [] as Array<{ id: string; friendly_name?: string }> };
+  if (!supabase) return { totp: [] as Array<{ id: string; friendly_name?: string; status?: string }> };
   const { data, error } = await supabase.auth.mfa.listFactors();
   if (error) throw error;
-  return { totp: data.totp ?? [] };
+  return { totp: (data.totp ?? []) as Array<{ id: string; friendly_name?: string; status?: string }> };
+}
+
+export async function unenrollMfaFactor(factorId: string): Promise<void> {
+  if (!supabase) return;
+  await supabase.auth.mfa.unenroll({ factorId }).catch(() => undefined);
 }
 
 export async function enrollMfaFactor() {

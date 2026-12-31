@@ -8,6 +8,7 @@ import {
   currentAssuranceLevel,
   enrollMfaFactor,
   listMfaFactors,
+  unenrollMfaFactor,
   openAdminSession,
   AdminLoginError,
   type AdminRole,
@@ -58,10 +59,13 @@ export function AdminAccessModal({
         await completeSignIn(grantedRoles);
         return;
       }
-      if (totp.length > 0) {
-        setFactorId(totp[0].id);
+      const verifiedFactors = totp.filter((factor) => factor.status === "verified");
+      if (verifiedFactors.length > 0) {
+        setFactorId(verifiedFactors[0].id);
         setStep("verify");
       } else {
+        // Nettoyer les enrôlements abandonnés pour que le QR affiché corresponde au facteur vérifié.
+        await Promise.all(totp.map((factor) => unenrollMfaFactor(factor.id)));
         const enrollment = await enrollMfaFactor();
         setFactorId(enrollment.id);
         setQrSvg(enrollment.totp?.qr_code ?? "");
@@ -134,14 +138,20 @@ export function AdminAccessModal({
       )}
       {step === "enroll" && (
         <form onSubmit={submitMfa} className="p-5 pb-[max(1.25rem,env(safe-area-inset-bottom))] pt-9 min-[380px]:p-6 min-[380px]:pt-10 sm:p-10">
-          <span className="grid h-14 w-14 place-items-center rounded-2xl bg-emerald-950 text-lime-300"><QrCode size={24} /></span>
-          <h2 className="mt-6 font-display text-3xl font-semibold text-emerald-950">Première connexion : activez le MFA</h2>
-          <p className="mt-2 text-sm leading-6 text-stone-600">Scannez ce QR avec Google Authenticator ou Authy, puis entrez le code généré. Cette étape est obligatoire et ne se refera pas à chaque connexion.</p>
-          <div className="mt-5 grid place-items-center rounded-2xl border border-stone-200 bg-white p-4">
-            {qrSvg ? <div className="h-44 w-44" dangerouslySetInnerHTML={{ __html: qrSvg }} /> : <QrCode size={96} className="text-stone-300" />}
+          <span className="grid h-12 w-12 place-items-center rounded-2xl bg-emerald-950 text-lime-300"><QrCode size={22} /></span>
+          <h2 className="mt-4 font-display text-2xl font-semibold leading-7 text-emerald-950">Activez le MFA</h2>
+          <p className="mt-1.5 text-[13px] leading-5 text-stone-600">Scannez ce QR avec Google Authenticator ou Authy, puis entrez le code généré. À faire une seule fois.</p>
+          <div className="mt-4 grid place-items-center rounded-2xl border border-stone-200 bg-white p-3">
+            {qrSvg.startsWith("data:") ? (
+              <img src={qrSvg} alt="QR code MFA" className="h-40 w-40" />
+            ) : qrSvg ? (
+              <div className="h-40 w-40 [&_svg]:h-full [&_svg]:w-full" dangerouslySetInnerHTML={{ __html: qrSvg }} />
+            ) : (
+              <QrCode size={96} className="text-stone-300" />
+            )}
           </div>
-          {manualSecret && <p className="mt-3 break-all rounded-xl bg-stone-100 p-3 text-center font-mono text-[11px] leading-4 text-stone-600">Clé manuelle : {manualSecret}</p>}
-          <label className="mt-5 block text-sm font-semibold text-stone-700">Code de vérification<input name="code" inputMode="numeric" pattern="[0-9]*" autoComplete="one-time-code" required autoFocus maxLength={6} placeholder="123456" className="mt-2 w-full rounded-xl border border-stone-200 bg-white px-4 py-4 text-center font-mono text-2xl tracking-[0.4em] outline-none focus:border-emerald-700 focus:ring-4 focus:ring-emerald-100" /></label>
+          {manualSecret && <p className="mt-2 max-w-full break-all rounded-xl bg-stone-100 px-3 py-2 text-center font-mono text-[10px] leading-4 text-stone-600">Clé manuelle : {manualSecret}</p>}
+          <label className="mt-4 block text-sm font-semibold text-stone-700">Code de vérification<input name="code" inputMode="numeric" pattern="[0-9]*" autoComplete="one-time-code" required autoFocus maxLength={6} placeholder="123456" className="mt-2 w-full rounded-xl border border-stone-200 bg-white px-4 py-3.5 text-center font-mono text-2xl tracking-[0.4em] outline-none focus:border-emerald-700 focus:ring-4 focus:ring-emerald-100" /></label>
           {error && <p className="mt-2 text-xs font-bold text-rose-700">{error}</p>}
           <button disabled={loading} className="mt-5 flex w-full items-center justify-center gap-2 rounded-xl bg-emerald-950 px-5 py-4 text-sm font-black text-white hover:bg-emerald-800 disabled:opacity-60">{loading ? <LoaderCircle size={17} className="animate-spin" /> : <><CheckCircle2 size={17} /> Activer et ouvrir le tableau de bord</>}</button>
         </form>
