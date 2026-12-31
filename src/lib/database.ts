@@ -1,4 +1,5 @@
 import { isSupabaseConfigured, supabase } from "./supabase";
+import { logAdminAction } from "./adminSecurity";
 
 const requireSupabase = () => {
   if (!supabase) throw new Error("Supabase n'est pas configuré.");
@@ -631,12 +632,14 @@ export async function adminUpdateListingStatus(id: string, status: "published" |
   if (!supabase) throw new Error("Supabase n'est pas configuré.");
   const { error } = await supabase.from("listings").update({ status, published_at: status === "published" ? new Date().toISOString() : null }).eq("id", id);
   if (error) throw error;
+  await logAdminAction("listing_status_update", "listing", id, { status });
 }
 
 export async function adminDeleteListing(id: string) {
   if (!supabase) throw new Error("Supabase n'est pas configuré.");
   const { error } = await supabase.from("listings").delete().eq("id", id);
   if (error) throw error;
+  await logAdminAction("listing_delete", "listing", id);
 }
 
 export async function createDatabaseListing(input: {

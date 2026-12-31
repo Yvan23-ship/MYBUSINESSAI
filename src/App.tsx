@@ -27,7 +27,6 @@ import {
   LayoutDashboard,
   Leaf,
   LoaderCircle,
-  LockKeyhole,
   LogOut,
   MapPin,
   Menu,
@@ -105,7 +104,6 @@ import {
   fetchPublicListings,
   isSupabaseConfigured,
   signInWithEmail,
-  signInAsAdmin,
   signUpWithEmail,
   signOutMember,
   requestProfessionalVerification,
@@ -136,6 +134,9 @@ import { BusinessPostCard } from "./components/BusinessPostCard";
 import { BootSplash } from "./components/BootSplash";
 import { ScrollProgress } from "./components/ScrollProgress";
 import { GlobalSearch } from "./components/GlobalSearch";
+import { AdminAccessModal } from "./components/AdminAccessModal";
+import { AdminSessionBar } from "./components/AdminSessionBar";
+import { currentAssuranceLevel, heartbeatAdminSession, readStoredAdminSession, closeAdminSession, fetchMyAdminRoles, signOutAdmin, type AdminRole, type AdminSessionInfo } from "./lib/adminSecurity";
 import { LanguageToggle } from "./components/LanguageToggle";
 import { useLanguage } from "./lib/i18n";
 import { AdminSearch, type AdminSearchTarget } from "./components/AdminSearch";
@@ -946,55 +947,6 @@ function PublicProfileModal({
           </div>
         </div>
       )}
-    </ModalShell>
-  );
-}
-
-function AdminAccessModal({
-  onClose,
-  onSuccess,
-}: {
-  onClose: () => void;
-  onSuccess: () => Promise<void> | void;
-}) {
-  const [error, setError] = useState("");
-  const [showCode, setShowCode] = useState(false);
-  const [loading, setLoading] = useState(false);
-
-  const submit = async (event: FormEvent<HTMLFormElement>) => {
-    event.preventDefault();
-    setError("");
-    setLoading(true);
-    try {
-      if (!isSupabaseConfigured) throw new Error("Configurez Supabase avant d'utiliser le compte administrateur.");
-      const data = new FormData(event.currentTarget);
-      await signInAsAdmin(String(data.get("email")), String(data.get("password")));
-      await onSuccess();
-    } catch (submitError) {
-      setError(submitError instanceof Error ? submitError.message : "Connexion administrateur impossible.");
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  return (
-    <ModalShell onClose={onClose} label="Accès administrateur">
-      <form onSubmit={submit} className="p-5 pb-[max(1.25rem,env(safe-area-inset-bottom))] pt-9 min-[380px]:p-6 min-[380px]:pt-10 sm:p-10">
-        <span className="grid h-14 w-14 place-items-center rounded-2xl bg-emerald-950 text-lime-300"><LockKeyhole size={24} /></span>
-        <h2 className="mt-6 font-display text-3xl font-semibold text-emerald-950">Accès administration</h2>
-        <p className="mt-2 text-sm leading-6 text-stone-600">
-          Cet espace permet de modérer les offres, les utilisateurs et les signalements.
-        </p>
-        <div className="mt-6 space-y-4">
-          <label className="block text-sm font-semibold text-stone-700">E-mail administrateur<input name="email" type="email" required autoFocus placeholder="admin@votre-domaine.com" className="mt-2 w-full rounded-xl border border-stone-200 bg-white px-4 py-3.5 font-normal outline-none focus:border-emerald-700 focus:ring-4 focus:ring-emerald-100" /></label>
-          <label className="block text-sm font-semibold text-stone-700">Mot de passe<span className="relative mt-2 block"><input name="password" type={showCode ? "text" : "password"} required minLength={8} placeholder="Votre mot de passe" className="w-full rounded-xl border border-stone-200 bg-white px-4 py-3.5 pr-12 font-normal outline-none focus:border-emerald-700 focus:ring-4 focus:ring-emerald-100" /><button type="button" onClick={() => setShowCode((current) => !current)} className="absolute right-3 top-2.5 grid h-9 w-9 place-items-center text-stone-400" aria-label="Afficher le mot de passe">{showCode ? <EyeOff size={18} /> : <Eye size={18} />}</button></span></label>
-        </div>
-        {error && <p className="mt-2 text-xs font-bold text-rose-700">{error}</p>}
-        <button disabled={loading} className="mt-5 flex w-full items-center justify-center gap-2 rounded-xl bg-emerald-950 px-5 py-4 text-sm font-black text-white hover:bg-emerald-800 disabled:opacity-60">
-          {loading ? <LoaderCircle size={17} className="animate-spin" /> : <>Ouvrir le tableau de bord <ArrowRight size={17} /></>}
-        </button>
-        <p className="mt-4 text-center text-[10px] leading-4 text-stone-400">Cette page n'est accessible que par son adresse privée. Aucun accès administrateur n'est affiché sur le site public.</p>
-      </form>
     </ModalShell>
   );
 }
@@ -2822,6 +2774,8 @@ export default function App() {
   const [orders, setOrders] = useState<Order[]>([]);
   const [adminAccessOpen, setAdminAccessOpen] = useState(false);
   const [adminView, setAdminView] = useState(false);
+  const [adminRoles, setAdminRoles] = useState<AdminRole[]>([]);
+  const [adminSession, setAdminSession] = useState<AdminSessionInfo | null>(null);
   const [reports, setReports] = useState<Report[]>(initialReports);
   const [adminStories, setAdminStories] = useState<Story[]>([]);
   const [adminUsers, setAdminUsers] = useState<AdminUser[]>(initialAdminUsers);
@@ -2841,7 +2795,29 @@ export default function App() {
 
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
-    if (params.get("admin") === "1") setAdminAccessOpen(true);
+    if (params.get("admin") !== "1") return;
+    if (!isSupabaseConfigured) { setAdminAccessOpen(true); return; }
+    // Reprise silencieuse : session AAL2 (MFA) encore valide + battement serveur OK →
+    // l'espace admin rouvre sans tout re-demander. Sinon → formulaire de connexion.
+    void (async () => {
+      try {
+        const level = await currentAssuranceLevel();
+        const stored = readStoredAdminSession();
+        if (level.current === "aal2" && stored && (await heartbeatAdminSession(stored.sessionId))) {
+          const roles = await fetchMyAdminRoles();
+          if (roles.length > 0) {
+            setAdminSession(stored);
+            setAdminRoles(roles);
+            setAdminView(true);
+            return;
+          }
+        }
+        if (stored) await closeAdminSession(stored.sessionId).catch(() => undefined);
+      } catch {
+        // retombe sur le formulaire de connexion sécurisé
+      }
+      setAdminAccessOpen(true);
+    })();
   }, []);
 
   useEffect(() => {
@@ -3221,10 +3197,29 @@ export default function App() {
     : "relative grid h-10 w-10 place-items-center rounded-full text-white/80 transition hover:bg-white/10 hover:text-white";
 
   if (adminView) {
+    const handleAdminExpired = () => {
+      void signOutAdmin();
+      setAdminView(false);
+      setAdminRoles([]);
+      setAdminSession(null);
+      clearAdminRoute();
+      showToast("Session administrateur expirée après 15 minutes d'inactivité. Reconnectez-vous.", "neutral");
+    };
+    const handleAdminLogout = () => {
+      setAdminView(false);
+      setAdminRoles([]);
+      setAdminSession(null);
+      clearAdminRoute();
+      showToast("Session admin fermée. Retour au site public.", "neutral");
+    };
+
     return (
       <>
         <BootSplash />
         <ScrollProgress />
+        {adminSession && (
+          <AdminSessionBar roles={adminRoles} session={adminSession} onExpired={handleAdminExpired} onLogout={handleAdminLogout} />
+        )}
         <AdminDashboard
         products={products}
         videos={educationalVideos}
@@ -3232,7 +3227,7 @@ export default function App() {
         users={adminUsers}
         reports={reports}
         stories={adminStories}
-        onBack={() => { setAdminView(false); clearAdminRoute(); }}
+        onBack={handleAdminLogout}
         onProductStatus={async (id, status) => {
           const product = products.find((item) => item.id === id);
           if (product?.databaseId && isSupabaseConfigured && status) {
@@ -3897,7 +3892,9 @@ export default function App() {
         {adminAccessOpen && (
           <AdminAccessModal
             onClose={() => { setAdminAccessOpen(false); clearAdminRoute(); }}
-            onSuccess={async () => {
+            onSuccess={async (roles, session) => {
+              setAdminRoles(roles);
+              setAdminSession(session);
               if (isSupabaseConfigured) {
                 const [databaseListings, databaseVideos, databaseVerificationRequests] = await Promise.all([
                   fetchAdminListings(),
