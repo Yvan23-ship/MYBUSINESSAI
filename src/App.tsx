@@ -136,6 +136,7 @@ import { BusinessPostCard } from "./components/BusinessPostCard";
 import { BootSplash } from "./components/BootSplash";
 import { ScrollProgress } from "./components/ScrollProgress";
 import { GlobalSearch } from "./components/GlobalSearch";
+import { AdminSearch, type AdminSearchTarget } from "./components/AdminSearch";
 
 // Le type Notification local a été retiré : les notifications viennent désormais
 // systématiquement de la table Supabase notifications (voir NotificationRow, lib/notifications.ts).
@@ -1296,6 +1297,23 @@ function AdminDashboard({
 }) {
   const [tab, setTab] = useState<"overview" | "products" | "videos" | "stories" | "users" | "verification" | "reports" | "disputes" | "payments">("overview");
   const [createUserOpen, setCreateUserOpen] = useState(false);
+  // Palette de commande admin : Ctrl/Cmd + K — sauts instantanés vers une section.
+  const [searchOpen, setSearchOpen] = useState(false);
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      if ((event.metaKey || event.ctrlKey) && (event.key === "k" || event.key === "K")) {
+        event.preventDefault();
+        setSearchOpen((current) => !current);
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
+  const goToSection = (target: AdminSearchTarget) => {
+    setTab(target);
+    setSearchOpen(false);
+    window.scrollTo({ top: 0 });
+  };
   const openReports = reports.filter((report) => report.status === "Ouvert");
   const navigation = [
     { value: "overview" as const, label: "Vue d'ensemble", icon: LayoutDashboard },
@@ -1325,6 +1343,16 @@ function AdminDashboard({
 
   return (
     <div className="min-h-screen bg-[#f3f5f1] text-stone-900">
+      <AdminSearch
+        open={searchOpen}
+        onClose={() => setSearchOpen(false)}
+        products={products}
+        videos={videos}
+        users={users}
+        verificationRequests={verificationRequests}
+        reports={reports}
+        onNavigate={goToSection}
+      />
       <header className="sticky top-0 z-40 border-b border-stone-200 bg-white/90 backdrop-blur-xl">
         <div className="flex h-16 items-center justify-between px-4 sm:px-7">
           <div className="flex items-center gap-4">
@@ -1333,6 +1361,7 @@ function AdminDashboard({
             <span className="hidden rounded-full bg-emerald-100 px-3 py-1 text-[10px] font-black uppercase tracking-[0.14em] text-emerald-800 sm:block">Administration</span>
           </div>
           <div className="flex items-center gap-3">
+            <button onClick={() => setSearchOpen(true)} className="grid h-10 w-10 place-items-center rounded-full bg-stone-100 transition hover:bg-stone-200" aria-label="Recherche dans l'administration (Ctrl+K)" title="Recherche (Ctrl+K)"><Search size={18} /></button>
             <button className="relative grid h-10 w-10 place-items-center rounded-full bg-stone-100"><Bell size={18} />{openReports.length > 0 && <span className="absolute right-1 top-1 h-2 w-2 rounded-full bg-rose-500" />}</button>
             <span className="grid h-10 w-10 place-items-center rounded-full bg-emerald-950 text-xs font-black text-lime-300">AD</span>
           </div>
@@ -2854,9 +2883,10 @@ export default function App() {
     return () => window.removeEventListener("scroll", onScroll);
   }, []);
 
-  // Palette de commande : Ctrl/Cmd + K ouvre la recherche globale
+  // Palette de commande : Ctrl/Cmd + K ouvre la recherche globale (l'admin a sa propre palette)
   const [searchOpen, setSearchOpen] = useState(false);
   useEffect(() => {
+    if (adminView) return; // l'espace admin gère son propre Ctrl/Cmd+K
     const onKey = (event: KeyboardEvent) => {
       if ((event.metaKey || event.ctrlKey) && (event.key === "k" || event.key === "K")) {
         event.preventDefault();
@@ -2865,7 +2895,7 @@ export default function App() {
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, []);
+  }, [adminView]);
 
   useEffect(() => {
     if (!isSupabaseConfigured) return;
