@@ -5,6 +5,30 @@ const requireSupabase = () => {
   return supabase;
 };
 
+// Récupère en une requête les badges calculés et l'indice de confiance pour
+// une liste de vendeurs (vue publique seller_badges + trust_scores publics).
+async function fetchSellerTrust(ids: string[]): Promise<Map<string, { trustScore: number; badges: string[] }>> {
+  const map = new Map<string, { trustScore: number; badges: string[] }>();
+  if (!supabase || ids.length === 0) return map;
+  const unique = [...new Set(ids)];
+  const [badgesResult, scoresResult] = await Promise.all([
+    supabase.from("seller_badges").select("profile_id, badges").in("profile_id", unique),
+    supabase.from("trust_scores").select("profile_id, score").in("profile_id", unique),
+  ]);
+  const badgesById = new Map<string, string[]>();
+  (badgesResult.data ?? []).forEach((row: Record<string, unknown>) => {
+    badgesById.set(String(row.profile_id), Array.isArray(row.badges) ? row.badges as string[] : []);
+  });
+  const scoresById = new Map<string, number>();
+  (scoresResult.data ?? []).forEach((row: Record<string, unknown>) => {
+    scoresById.set(String(row.profile_id), Number(row.score));
+  });
+  unique.forEach((id) => {
+    map.set(id, { trustScore: scoresById.get(id) ?? 50, badges: badgesById.get(id) ?? [] });
+  });
+  return map;
+}
+
 export type DatabaseListing = {
   id: string;
   title: string;
@@ -21,6 +45,8 @@ export type DatabaseListing = {
   description: string;
   availability: string;
   status?: string;
+  trustScore?: number;
+  badges?: string[];
 };
 
 export type DatabaseEducationalVideo = {
@@ -394,7 +420,10 @@ export async function fetchPublicListings(): Promise<DatabaseListing[]> {
 
   if (error) throw error;
 
-  return (data ?? []).map((row: Record<string, unknown>) => {
+  const rows = (data ?? []) as Record<string, unknown>[];
+  const trust = await fetchSellerTrust(rows.map((row) => String(row.seller_id)));
+
+  return rows.map((row) => {
     const seller = row.seller as { display_name?: string; is_verified?: boolean } | null;
     const category = row.category as { name?: string } | null;
     const images = (row.images as { public_url: string; sort_order: number }[] | null) ?? [];
@@ -402,6 +431,8 @@ export async function fetchPublicListings(): Promise<DatabaseListing[]> {
     const rating = reviews.length
       ? reviews.reduce((total, review) => total + Number(review.rating), 0) / reviews.length
       : 0;
+    const sellerId = String(row.seller_id);
+    const sellerTrust = trust.get(sellerId);
 
     return {
       id: String(row.id),
@@ -411,13 +442,15 @@ export async function fetchPublicListings(): Promise<DatabaseListing[]> {
       priceUnit: row.price_unit ? String(row.price_unit) : undefined,
       city: row.city ? String(row.city) : "À distance",
       seller: seller?.display_name ?? "Vendeur Économia",
-      sellerId: String(row.seller_id),
+      sellerId,
       rating: Number(rating.toFixed(1)),
       reviews: reviews.length,
       image: images.sort((a, b) => a.sort_order - b.sort_order)[0]?.public_url ?? "",
       verified: Boolean(seller?.is_verified),
       description: String(row.description),
       availability: row.availability_text ? String(row.availability_text) : "Contactez le vendeur",
+      trustScore: sellerTrust?.trustScore ?? 50,
+      badges: sellerTrust?.badges ?? [],
     };
   });
 }
@@ -444,15 +477,20 @@ export async function fetchPublicListingById(id: string): Promise<DatabaseListin
   const images = (row.images as { public_url: string; sort_order: number }[] | null) ?? [];
   const reviews = (row.reviews as { rating: number }[] | null) ?? [];
   const rating = reviews.length ? reviews.reduce((total, review) => total + Number(review.rating), 0) / reviews.length : 0;
+  const sellerId = String(row.seller_id);
+  const trust = await fetchSellerTrust([sellerId]);
+  const sellerTrust = trust.get(sellerId);
   return {
     id: String(row.id), title: String(row.title), category: category?.name ?? "Services",
     price: Number(row.price), priceUnit: row.price_unit ? String(row.price_unit) : undefined,
     city: row.city ? String(row.city) : "À distance", seller: seller?.display_name ?? "Vendeur Économia",
-    sellerId: String(row.seller_id),
+    sellerId,
     rating: Number(rating.toFixed(1)), reviews: reviews.length,
     image: images.sort((a, b) => a.sort_order - b.sort_order)[0]?.public_url ?? "",
     verified: Boolean(seller?.is_verified), description: String(row.description),
     availability: row.availability_text ? String(row.availability_text) : "Contactez le vendeur",
+    trustScore: sellerTrust?.trustScore ?? 50,
+    badges: sellerTrust?.badges ?? [],
   };
 }
 

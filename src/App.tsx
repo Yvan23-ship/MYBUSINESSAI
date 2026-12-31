@@ -4,6 +4,7 @@ import type { LucideIcon } from "lucide-react";
 import {
   ArrowLeft,
   ArrowRight,
+  BadgeCheck,
   BarChart3,
   Bell,
   BookOpen,
@@ -48,7 +49,7 @@ import {
   WandSparkles,
   X,
 } from "lucide-react";
-import { askEconomiaAssistant, getOrCreateConversation, loadConversationMessages, saveConversationMessage, verifyListingDraft, extractSearchCriteria, type AiMessage, type ListingVerification, type SearchCriteria } from "./lib/ai";
+import { askEconomiaAssistant, getOrCreateConversation, loadConversationMessages, saveConversationMessage, verifyListingDraft, extractSearchCriteria, type AiMessage, type ListingVerification } from "./lib/ai";
 import {
   startConversationForListing,
   fetchConversations,
@@ -158,6 +159,8 @@ type Product = {
   status?: "Publié" | "En attente" | "Masqué";
   uploadFile?: File;
   databaseId?: string;
+  trustScore?: number;
+  badges?: string[];
 };
 
 type EducationalVideo = {
@@ -955,6 +958,16 @@ function TrustScoreGauge({ score }: { score: number }) {
   );
 }
 
+// Badge de confiance calculé côté base (seller_badges). Libellé court,
+// ton sobre : on récompense la constance, pas le marketing.
+function TrustBadge({ label }: { label: string }) {
+  return (
+    <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2.5 py-1 text-[10px] font-black uppercase tracking-wide text-emerald-800 ring-1 ring-inset ring-emerald-200">
+      <BadgeCheck size={11} /> {label}
+    </span>
+  );
+}
+
 // Le profil public d'un acteur : consultable par n'importe quel autre
 // utilisateur en cliquant sur son nom (façon Facebook).
 // Publications d'une entreprise, visibles publiquement sur son profil.
@@ -1159,6 +1172,12 @@ function PublicProfileModal({
               </div>
             </div>
             <div className="mt-6 max-w-sm"><TrustScoreGauge score={profile.trustScore} /></div>
+            {(profile.badges.length > 0 || profile.successfulTransactions > 0) && (
+              <div className="mt-3 flex flex-wrap items-center gap-2">
+                {profile.badges.map((badge) => <span key={badge} className="inline-flex items-center gap-1 rounded-full bg-lime-300/15 px-2.5 py-1 text-[10px] font-black uppercase tracking-wide text-lime-200 ring-1 ring-inset ring-lime-300/30"><BadgeCheck size={11} /> {badge}</span>)}
+                {profile.successfulTransactions > 0 && <span className="text-[11px] font-semibold text-white/60">{profile.successfulTransactions} vente{profile.successfulTransactions > 1 ? "s" : ""} réussie{profile.successfulTransactions > 1 ? "s" : ""}</span>}
+              </div>
+            )}
           </div>
 
           <div className="p-5 pb-[max(1.25rem,env(safe-area-inset-bottom))] min-[380px]:p-7 sm:p-10">
@@ -3454,11 +3473,21 @@ function ProductModal({
                 <span className="truncate">{product.seller}</span>
                 {product.verified && <ShieldCheck size={16} className="shrink-0 text-emerald-700" />}
               </button>
-              <p className="mt-0.5 flex items-center gap-1 text-xs text-stone-500">
-                <Star size={13} fill="currentColor" className="text-amber-500" />
-                {product.rating || "Nouveau vendeur"}
-                {product.reviews > 0 && ` · ${product.reviews} avis`}
+              <p className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-stone-500">
+                <span className="flex items-center gap-1">
+                  <Star size={13} fill="currentColor" className="text-amber-500" />
+                  {product.rating || "Nouveau vendeur"}
+                  {product.reviews > 0 && ` · ${product.reviews} avis`}
+                </span>
+                {product.trustScore !== undefined && (
+                  <span className="flex items-center gap-1 font-semibold text-emerald-800" title="Indice de confiance Économia (0-100)">
+                    <ShieldCheck size={12} /> {product.trustScore.toFixed(0)}/100
+                  </span>
+                )}
               </p>
+              {product.badges && product.badges.length > 0 && (
+                <span className="mt-1.5 flex flex-wrap gap-1.5">{product.badges.map((badge) => <TrustBadge key={badge} label={badge} />)}</span>
+              )}
             </div>
             <button onClick={onOpenSellerProfile} className="text-sm font-bold text-emerald-800 hover:underline">Voir la boutique</button>
           </div>
@@ -3905,6 +3934,8 @@ export default function App() {
           reviews: listing.reviews,
           image: listing.image || initialProducts[index % initialProducts.length].image,
           verified: listing.verified,
+          trustScore: listing.trustScore,
+          badges: listing.badges,
           description: listing.description,
           availability: listing.availability,
           status: "Publié",

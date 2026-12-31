@@ -279,6 +279,8 @@ export type PublicProfile = {
   memberSince: string;
   lastSeenAt: string | null;
   trustScore: number;
+  successfulTransactions: number;
+  badges: string[];
   business: {
     id: string;
     name: string;
@@ -304,8 +306,9 @@ export async function fetchPublicProfile(profileId: string): Promise<PublicProfi
     .maybeSingle();
   if (profileError || !profile || profile.is_suspended) return null;
 
-  const [{ data: trust }, { data: business }, { data: listings }, { data: reviews }] = await Promise.all([
-    client.from("trust_scores").select("score").eq("profile_id", profileId).maybeSingle(),
+  const [{ data: trust }, { data: badgesRow }, { data: business }, { data: listings }, { data: reviews }] = await Promise.all([
+    client.from("trust_scores").select("score, successful_transactions").eq("profile_id", profileId).maybeSingle(),
+    client.from("seller_badges").select("badges").eq("profile_id", profileId).maybeSingle(),
     client.from("businesses").select("id, name, description, sector, logo_url, cover_url, created_at").eq("owner_id", profileId).eq("is_active", true).maybeSingle(),
     client
       .from("listings")
@@ -340,6 +343,8 @@ export async function fetchPublicProfile(profileId: string): Promise<PublicProfi
     memberSince: profile.created_at,
     lastSeenAt: profile.last_seen_at,
     trustScore: trust ? Number(trust.score) : 50,
+    successfulTransactions: trust ? Number(trust.successful_transactions ?? 0) : 0,
+    badges: Array.isArray(badgesRow?.badges) ? (badgesRow!.badges as unknown as string[]) : [],
     business: business ? {
       id: business.id, name: business.name, description: business.description, sector: business.sector,
       logoUrl: business.logo_url, coverUrl: business.cover_url, since: business.created_at,
