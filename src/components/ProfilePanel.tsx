@@ -1,10 +1,12 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { motion } from "framer-motion";
 import type { LucideIcon } from "lucide-react";
-import { LoaderCircle, LogOut, PackageCheck, Settings, ShieldCheck, ShoppingCart, Store } from "lucide-react";
+import { LoaderCircle, LogOut, PackageCheck, Settings, ShieldCheck, ShoppingCart, Star, Store } from "lucide-react";
 import { ModalShell } from "./ModalShell";
 import { WalletPanel } from "./WalletPanel";
 import { RealOrdersPanel } from "./OrdersPanels";
+import { AnimatedCounter } from "./AnimatedCounter";
+import { fetchBusinessStats, type BusinessStats } from "../lib/database";
 import { formatPrice, type Order, type Product } from "../lib/marketplace";
 
 export function ProfilePanel({
@@ -39,6 +41,16 @@ export function ProfilePanel({
   const [verificationError, setVerificationError] = useState("");
   const [buyerOrdersCount, setBuyerOrdersCount] = useState(0);
   const [sellerOrdersCount, setSellerOrdersCount] = useState(0);
+  // Statistiques vendeur réelles (offres, ventes en escrow libéré, avis) — chargées depuis Supabase.
+  const [sellerStats, setSellerStats] = useState<BusinessStats | null>(null);
+  const [sellerStatsError, setSellerStatsError] = useState(false);
+  useEffect(() => {
+    let cancelled = false;
+    fetchBusinessStats()
+      .then((stats) => { if (!cancelled) setSellerStats(stats); })
+      .catch(() => { if (!cancelled) setSellerStatsError(true); });
+    return () => { cancelled = true; };
+  }, []);
   const realOrdersCount = buyerOrdersCount + sellerOrdersCount;
   const ownProducts = products.filter((product) => product.seller === "Votre boutique");
   const profileStats: { label: string; value: string | number; icon: LucideIcon }[] = [
@@ -124,6 +136,45 @@ export function ProfilePanel({
         {tab === "activity" && (
           <div className="mt-7">
             <WalletPanel />
+          {/* Performance vendeur — données réelles issues d'escrow et d'avis, jamais de chiffres inventés. */}
+          <div className="mt-6 rounded-2xl bg-emerald-950 p-5 text-white sm:p-6">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <p className="text-xs font-bold uppercase tracking-[0.16em] text-lime-300">Vos performances vendeur</p>
+              <span className="rounded-full bg-white/5 px-2.5 py-1 text-[9px] font-black uppercase tracking-[0.14em] text-white/50">Données réelles</span>
+            </div>
+            {sellerStatsError ? (
+              <p className="mt-4 text-xs leading-5 text-white/60">Statistiques vendeur indisponibles pour le moment. Elles réapparaîtront dès que la connexion sera rétablie.</p>
+            ) : sellerStats === null ? (
+              <div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-4">
+                {[0, 1, 2, 3].map((i) => <div key={i} className="h-24 animate-pulse rounded-xl bg-white/5" />)}
+              </div>
+            ) : (
+              <>
+                <div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-4">
+                  {[
+                    { label: "Offres actives", value: <AnimatedCounter value={sellerStats.activeListings} /> },
+                    { label: "Ventes libérées", value: <AnimatedCounter value={sellerStats.completedOrders} /> },
+                    { label: "Commandes en attente", value: <AnimatedCounter value={sellerStats.pendingOrders} /> },
+                    { label: "Note moyenne", value: sellerStats.reviewsCount > 0 ? sellerStats.averageRating.toFixed(1) : "—" },
+                  ].map(({ label, value }) => (
+                    <div key={label} className="rounded-xl bg-white/5 p-4">
+                      <p className="font-display text-2xl text-lime-300">{value}</p>
+                      <p className="mt-2 text-[10px] font-bold uppercase leading-4 tracking-wide text-white/55">{label}</p>
+                    </div>
+                  ))}
+                </div>
+                <div className="mt-4 flex flex-col justify-between gap-3 border-t border-white/10 pt-4 min-[480px]:flex-row min-[480px]:items-center">
+                  <p className="flex items-center gap-1.5 text-[11px] font-semibold text-white/60">
+                    <Star size={13} className="text-lime-300" />
+                    {sellerStats.reviewsCount > 0 ? `${sellerStats.reviewsCount} avis reçu${sellerStats.reviewsCount > 1 ? "s" : ""}` : "Pas encore d'avis"}
+                  </p>
+                  <p className="text-[11px] font-semibold text-white/60">
+                    CA encaissé (escrow libéré) · <span className="font-display text-base text-lime-300">{formatPrice(sellerStats.totalRevenue)}</span>
+                  </p>
+                </div>
+              </>
+            )}
+          </div>
           <div className="mt-8 grid gap-4 sm:grid-cols-3">
             {profileStats.map(({ label, value, icon: Icon }) => (
               <div key={label} className="rounded-2xl bg-white p-5 shadow-sm">

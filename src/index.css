@@ -53,6 +53,14 @@ textarea {
 button {
   cursor: pointer;
   -webkit-tap-highlight-color: transparent;
+  transition: transform 150ms cubic-bezier(0.34, 1.35, 0.44, 1);
+}
+
+/* Retour tactile global façon plateformes sociales : chaque bouton s'enfonce légèrement sous le doigt. */
+@media (prefers-reduced-motion: no-preference) {
+  button:not(:disabled):active {
+    transform: scale(0.96);
+  }
 }
 
 button:focus-visible,
