@@ -137,6 +137,7 @@ import { GlobalSearch } from "./components/GlobalSearch";
 import { AdminAccessModal } from "./components/AdminAccessModal";
 import { AdminSessionBar } from "./components/AdminSessionBar";
 import { ModerationPanel } from "./components/ModerationPanel";
+import { TreasuryPanel } from "./components/TreasuryPanel";
 import { ModeSwitch } from "./components/ModeSwitch";
 import { fetchMyMode, switchMode, userModeLabel, type UserMode } from "./lib/userMode";
 import { currentAssuranceLevel, heartbeatAdminSession, readStoredAdminSession, closeAdminSession, fetchMyAdminRoles, signOutAdmin, type AdminRole, type AdminSessionInfo } from "./lib/adminSecurity";
@@ -3237,6 +3238,7 @@ export default function App() {
           <AdminSessionBar roles={adminRoles} session={adminSession} onExpired={handleAdminExpired} onLogout={handleAdminLogout} />
         )}
         <ModerationPanel onNotify={showToast} />
+        <TreasuryPanel onNotify={showToast} />
         <AdminDashboard
         products={products}
         videos={educationalVideos}
