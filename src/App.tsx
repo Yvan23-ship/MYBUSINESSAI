@@ -4060,7 +4060,7 @@ export default function App() {
         await navigator.clipboard.writeText(url.toString());
         showToast("Lien copié. Vous pouvez maintenant le partager.");
       }
-      if (pending) showToast("Lien copié. Il sera visible par tous après validation administrateur.", "neutral");
+      if (pending) showToast("Lien copié. La publication peut être masquée par l'administration si elle est hors sujet.", "neutral");
     } catch (error) {
       if (error instanceof DOMException && error.name === "AbortError") return;
       showToast("Impossible de partager automatiquement ce lien.", "neutral");
@@ -5013,7 +5013,7 @@ export default function App() {
               setPublishOpen(false);
               setCategory("Tous");
               setFavoritesOnly(false);
-              if (!isSupabaseConfigured || savedInDatabase) showToast(savedInDatabase ? "Votre offre est enregistrée dans la base et en cours de vérification." : "Votre offre est publiée en mode démonstration.");
+              if (!isSupabaseConfigured || savedInDatabase) showToast(savedInDatabase ? "Votre offre est publiée et visible par tous. L'administration peut la masquer si elle est hors sujet." : "Votre offre est publiée en mode démonstration.");
               scrollToMarketplace();
             }}
           />

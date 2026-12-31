@@ -159,7 +159,7 @@ export async function createStory(input: {
     title: input.title.trim(),
     media_type: mediaType,
     media_url: mediaUrl,
-    status: "pending",
+    status: "published",
   });
 
   if (error) throw new Error("Impossible de créer la story pour le moment.");

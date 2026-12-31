@@ -779,7 +779,8 @@ export async function createEducationalVideo(input: {
       storage_path: input.storagePath,
       thumbnail_url: input.thumbnailUrl,
       duration_seconds: Math.round(input.duration),
-      status: "pending",
+      status: "published",
+      published_at: new Date().toISOString(),
     })
     .select("id")
     .single();
