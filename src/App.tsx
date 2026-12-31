@@ -136,6 +136,8 @@ import { BusinessPostCard } from "./components/BusinessPostCard";
 import { BootSplash } from "./components/BootSplash";
 import { ScrollProgress } from "./components/ScrollProgress";
 import { GlobalSearch } from "./components/GlobalSearch";
+import { LanguageToggle } from "./components/LanguageToggle";
+import { useLanguage } from "./lib/i18n";
 import { AdminSearch, type AdminSearchTarget } from "./components/AdminSearch";
 
 // Le type Notification local a été retiré : les notifications viennent désormais
@@ -1295,6 +1297,7 @@ function AdminDashboard({
   onToggleUserStatus: (id: number) => void;
   onResolveReport: (id: number) => void;
 }) {
+  const { t } = useLanguage();
   const [tab, setTab] = useState<"overview" | "products" | "videos" | "stories" | "users" | "verification" | "reports" | "disputes" | "payments">("overview");
   const [createUserOpen, setCreateUserOpen] = useState(false);
   // Palette de commande admin : Ctrl/Cmd + K — sauts instantanés vers une section.
@@ -1361,7 +1364,8 @@ function AdminDashboard({
             <span className="hidden rounded-full bg-emerald-100 px-3 py-1 text-[10px] font-black uppercase tracking-[0.14em] text-emerald-800 sm:block">Administration</span>
           </div>
           <div className="flex items-center gap-3">
-            <button onClick={() => setSearchOpen(true)} className="grid h-10 w-10 place-items-center rounded-full bg-stone-100 transition hover:bg-stone-200" aria-label="Recherche dans l'administration (Ctrl+K)" title="Recherche (Ctrl+K)"><Search size={18} /></button>
+            <LanguageToggle tone="onLight" />
+            <button onClick={() => setSearchOpen(true)} className="grid h-10 w-10 place-items-center rounded-full bg-stone-100 transition hover:bg-stone-200" aria-label={t("as.searchAria")} title="Ctrl+K"><Search size={18} /></button>
             <button className="relative grid h-10 w-10 place-items-center rounded-full bg-stone-100"><Bell size={18} />{openReports.length > 0 && <span className="absolute right-1 top-1 h-2 w-2 rounded-full bg-rose-500" />}</button>
             <span className="grid h-10 w-10 place-items-center rounded-full bg-emerald-950 text-xs font-black text-lime-300">AD</span>
           </div>
@@ -2298,6 +2302,7 @@ function AuthModal({
   onClose: () => void;
   onSuccess: (input: { name: string; email: string; password: string; role: string; mode: "register" | "login" }) => Promise<void> | void;
 }) {
+  const { t } = useLanguage();
   const [mode, setMode] = useState<"register" | "login">("register");
   const [role, setRole] = useState("Acheteur");
   const [loading, setLoading] = useState(false);
@@ -2317,14 +2322,14 @@ function AuthModal({
         mode,
       });
     } catch (submitError) {
-      setError(submitError instanceof Error ? submitError.message : "Impossible de vous connecter.");
+      setError(submitError instanceof Error ? submitError.message : t("auth.errorFallback"));
     } finally {
       setLoading(false);
     }
   };
 
   return (
-    <ModalShell onClose={onClose} label="Créer un compte Économia">
+    <ModalShell onClose={onClose} label={t("auth.label")}>
       <div className="p-5 pb-[max(1.25rem,env(safe-area-inset-bottom))] pt-9 min-[380px]:p-6 min-[380px]:pt-10 sm:p-10">
         <Logo />
         <div className="mt-9 flex border-b border-stone-200">
@@ -2337,7 +2342,7 @@ function AuthModal({
                 mode === item ? "text-emerald-950" : "text-stone-400"
               }`}
             >
-              {item === "register" ? "Créer un compte" : "Se connecter"}
+              {item === "register" ? t("auth.tabRegister") : t("auth.tabLogin")}
               {mode === item && (
                 <motion.span
                   layoutId="auth-tab"
@@ -2349,12 +2354,12 @@ function AuthModal({
         </div>
         <div className="mt-7">
           <h2 className="font-display text-3xl font-semibold tracking-tight text-emerald-950">
-            {mode === "register" ? "Rejoignez l'économie locale" : "Heureux de vous revoir"}
+            {mode === "register" ? t("auth.registerTitle") : t("auth.loginTitle")}
           </h2>
           <p className="mt-2 text-sm leading-6 text-stone-600">
             {mode === "register"
-              ? "Créez votre profil gratuitement. Vous pourrez acheter, vendre ou proposer vos services."
-              : "Retrouvez vos favoris, messages et publications."}
+              ? t("auth.registerBody")
+              : t("auth.loginBody")}
           </p>
         </div>
 
@@ -2362,29 +2367,29 @@ function AuthModal({
           {mode === "register" && (
             <>
               <label className="block text-sm font-semibold text-stone-700">
-                Votre nom
+                {t("auth.name")}
                 <input
                   name="name"
                   required
-                  placeholder="Ex. Amina N."
+                  placeholder={t("auth.namePlaceholder")}
                   className="mt-2 w-full rounded-xl border border-stone-200 bg-white px-4 py-3.5 font-normal outline-none transition focus:border-emerald-700 focus:ring-4 focus:ring-emerald-100"
                 />
               </label>
               <fieldset>
-                <legend className="mb-2 text-sm font-semibold text-stone-700">Votre objectif principal</legend>
+                <legend className="mb-2 text-sm font-semibold text-stone-700">{t("auth.goal")}</legend>
                 <div className="grid grid-cols-1 gap-2 min-[380px]:grid-cols-3">
-                  {["Acheteur", "Vendeur", "Producteur"].map((item) => (
+                  {([["Acheteur", "auth.roleBuyer"], ["Vendeur", "auth.roleSeller"], ["Producteur", "auth.roleProducer"]] as const).map(([value, key]) => (
                     <button
                       type="button"
-                      key={item}
-                      onClick={() => setRole(item)}
+                      key={value}
+                      onClick={() => setRole(value)}
                       className={`rounded-xl border px-2 py-3 text-xs font-bold transition ${
-                        role === item
+                        role === value
                           ? "border-emerald-800 bg-emerald-50 text-emerald-900"
                           : "border-stone-200 bg-white text-stone-500 hover:border-stone-300"
                       }`}
                     >
-                      {item}
+                      {t(key)}
                     </button>
                   ))}
                 </div>
@@ -2392,33 +2397,33 @@ function AuthModal({
             </>
           )}
           <label className="block text-sm font-semibold text-stone-700">
-            Adresse e-mail
+            {t("auth.email")}
             <input
               name="contact"
               type="email"
               required
-              placeholder="nom@exemple.com"
+              placeholder={t("auth.emailPlaceholder")}
               className="mt-2 w-full rounded-xl border border-stone-200 bg-white px-4 py-3.5 font-normal outline-none transition focus:border-emerald-700 focus:ring-4 focus:ring-emerald-100"
             />
           </label>
           <label className="block text-sm font-semibold text-stone-700">
-            Mot de passe
+            {t("auth.password")}
             <input
               type="password"
               name="password"
               minLength={6}
               required
-              placeholder="6 caractères minimum"
+              placeholder={t("auth.passwordPlaceholder")}
               className="mt-2 w-full rounded-xl border border-stone-200 bg-white px-4 py-3.5 font-normal outline-none transition focus:border-emerald-700 focus:ring-4 focus:ring-emerald-100"
             />
           </label>
           {error && <p className="text-xs font-bold text-rose-700">{error}</p>}
           <button disabled={loading} className="mt-2 flex w-full items-center justify-center gap-2 rounded-xl bg-emerald-950 px-5 py-4 text-sm font-bold text-white transition hover:bg-emerald-800 disabled:opacity-60">
-            {loading ? <LoaderCircle size={17} className="animate-spin" /> : mode === "register" ? "Créer mon compte gratuit" : "Me connecter"}
+            {loading ? <LoaderCircle size={17} className="animate-spin" /> : mode === "register" ? t("auth.submitRegister") : t("auth.submitLogin")}
             {!loading && <ArrowRight size={17} />}
           </button>
           <p className="text-center text-xs leading-5 text-stone-400">
-            En continuant, vous acceptez les conditions d'utilisation d'Économia.
+            {t("auth.terms")}
           </p>
         </form>
       </div>
@@ -2785,6 +2790,7 @@ function ProductModal({
 }
 
 export default function App() {
+  const { t } = useLanguage();
   const [products, setProducts] = useState<Product[]>(initialProducts);
   const [query, setQuery] = useState("");
   const [category, setCategory] = useState<"Tous" | Category>("Tous");
@@ -3311,7 +3317,7 @@ export default function App() {
       />
       <header className={`fixed inset-x-0 top-0 z-50 border-b backdrop-blur-xl transition-shadow duration-300 ${userName ? `border-stone-200 bg-[#faf9f4]/95 text-emerald-950 ${headerElevated ? "shadow-lg shadow-stone-900/10" : "shadow-sm"}` : `border-white/10 bg-emerald-950/90 text-white ${headerElevated ? "shadow-lg shadow-black/40" : ""}`}`}>
         <div className="mx-auto flex h-[68px] max-w-[1600px] items-center justify-between px-4 sm:h-[72px] sm:px-6 lg:px-8 xl:px-12">
-          <button type="button" onClick={goHome} aria-label="Économia — accueil">
+          <button type="button" onClick={goHome} aria-label={t("header.homeAria")}>
             <Logo light={!userName} />
           </button>
 
@@ -3320,7 +3326,7 @@ export default function App() {
               onClick={goHome}
               className={headerNavClass}
             >
-              Accueil
+              {t("nav.home")}
             </button>
             <button
               onClick={() => {
@@ -3332,27 +3338,28 @@ export default function App() {
               Marketplace
             </button>
             <button onClick={() => navigate("/opportunites")} className={`${headerNavClass} ${routeLocation.pathname === "/opportunites" ? "underline decoration-lime-400 decoration-2 underline-offset-8" : ""}`}>
-              Opportunités
+              {t("nav.opportunities")}
             </button>
             <button onClick={() => navigate("/savoir-faire")} className={`${headerNavClass} ${routeLocation.pathname === "/savoir-faire" ? "underline decoration-lime-400 decoration-2 underline-offset-8" : ""}`}>
-              Savoir-Faire
+              {t("nav.savoirfaire")}
             </button>
             <button
               onClick={() => setBusinessDirectoryOpen(true)}
               className={headerNavClass}
             >
-              Entreprises
+              {t("nav.businesses")}
             </button>
           </nav>
 
           <div className="hidden items-center gap-1.5 xl:flex 2xl:gap-2">
+            <LanguageToggle tone={userName ? "onLight" : "onDark"} />
             {userName && (
               <button
                 type="button"
                 onClick={() => navigate("/profil")}
                 className={headerIconClass}
-                aria-label="Mon portefeuille"
-                title="Portefeuille (via mon profil)"
+                aria-label={t("header.walletAria")}
+                title={t("header.walletTitle")}
               >
                 <Wallet size={19} />
               </button>
@@ -3361,8 +3368,8 @@ export default function App() {
               type="button"
               onClick={() => setSearchOpen(true)}
               className={headerIconClass}
-              aria-label="Recherche globale (Ctrl K)"
-              title="Recherche globale (Ctrl K)"
+              aria-label={t("header.searchAria")}
+              title={t("header.searchTitle")}
             >
               <Search size={19} />
             </button>
@@ -3370,7 +3377,7 @@ export default function App() {
               type="button"
               onClick={() => setNotificationsOpen(true)}
               className={headerIconClass}
-              aria-label="Notifications"
+              aria-label={t("header.notificationsAria")}
             >
               <Bell size={19} />
               {unreadNotifications > 0 && (
@@ -3386,7 +3393,7 @@ export default function App() {
                 scrollToMarketplace();
               }}
               className={headerIconClass}
-              aria-label="Mes favoris"
+              aria-label={t("header.favoritesAria")}
             >
               <Heart size={19} />
               {favorites.length > 0 && (
@@ -3399,7 +3406,7 @@ export default function App() {
               type="button"
               onClick={() => openMessages()}
               className={headerIconClass}
-              aria-label="Messages"
+              aria-label={t("header.messagesAria")}
             >
               <MessageCircle size={19} />
               {unreadNotifications > 0 && (
@@ -3412,22 +3419,23 @@ export default function App() {
               className={`ml-2 flex items-center gap-2 rounded-full border px-4 py-2.5 text-sm font-bold transition ${userName ? "border-emerald-200 bg-emerald-50 text-emerald-950 hover:bg-emerald-100" : "border-white/25 text-white hover:bg-white hover:text-emerald-950"}`}
             >
               {userName && <span className="grid h-6 w-6 place-items-center rounded-full bg-emerald-950 text-[9px] text-lime-300">{userName.slice(0, 2).toUpperCase()}</span>}
-              {userName ? userName.split(" ")[0] : "Se connecter"}
+              {userName ? userName.split(" ")[0] : t("header.signin")}
             </button>
             <NavLink
               to="/publier"
               className="ml-1 flex items-center gap-2 rounded-full bg-lime-300 px-5 py-2.5 text-sm font-bold text-emerald-950 transition hover:bg-lime-200"
             >
-              <Plus size={17} /> Publier
+              <Plus size={17} /> {t("header.publish")}
             </NavLink>
           </div>
 
-          <div className="flex items-center gap-1 xl:hidden">
+          <div className="flex items-center gap-1.5 xl:hidden">
+            <LanguageToggle tone={userName ? "onLight" : "onDark"} />
             <button
               type="button"
               onClick={() => setMobileMenu((current) => !current)}
               className={`grid h-11 w-11 place-items-center rounded-full ${userName ? "text-emerald-950" : "text-white"}`}
-              aria-label="Ouvrir le menu"
+              aria-label={t("header.openMenuAria")}
             >
               {mobileMenu ? <X size={22} /> : <Menu size={22} />}
             </button>
@@ -3451,7 +3459,7 @@ export default function App() {
                   }}
                   className="block w-full rounded-xl px-4 py-3 text-left text-sm font-bold hover:bg-white/10"
                 >
-                  Explorer les offres
+                  {t("mobile.explore")}
                 </button>
                 <button
                   onClick={() => {
@@ -3461,7 +3469,7 @@ export default function App() {
                   }}
                   className="block w-full rounded-xl px-4 py-3 text-left text-sm font-bold hover:bg-white/10"
                 >
-                  Mes favoris ({favorites.length})
+                  {t("mobile.favorites")} ({favorites.length})
                 </button>
                 <button
                   onClick={() => {
@@ -3470,7 +3478,7 @@ export default function App() {
                   }}
                   className="block w-full rounded-xl px-4 py-3 text-left text-sm font-bold hover:bg-white/10"
                 >
-                  {userName ? "Mon profil" : "Créer un compte"}
+                  {userName ? t("mobile.profile") : t("mobile.createAccount")}
                 </button>
                 <button
                   onClick={() => {
@@ -3479,7 +3487,7 @@ export default function App() {
                   }}
                   className="flex w-full items-center justify-between rounded-xl px-4 py-3 text-left text-sm font-bold hover:bg-white/10"
                 >
-                  Notifications
+                  {t("mobile.notifications")}
                   {unreadNotifications > 0 && <span className="rounded-full bg-rose-500 px-2 py-0.5 text-[10px]">{unreadNotifications}</span>}
                 </button>
                 <button
@@ -3489,7 +3497,7 @@ export default function App() {
                   }}
                   className="block w-full rounded-xl px-4 py-3 text-left text-sm font-bold hover:bg-white/10"
                 >
-                  Opportunités
+                  {t("mobile.opportunities")}
                 </button>
                 <button
                   onClick={() => {
@@ -3498,7 +3506,7 @@ export default function App() {
                   }}
                   className="block w-full rounded-xl px-4 py-3 text-left text-sm font-bold hover:bg-white/10"
                 >
-                  Savoir-Faire (vidéos)
+                  {t("mobile.savoirfaire")}
                 </button>
                 <button
                   onClick={() => {
@@ -3507,8 +3515,12 @@ export default function App() {
                   }}
                   className="block w-full rounded-xl px-4 py-3 text-left text-sm font-bold hover:bg-white/10"
                 >
-                  Entreprises
+                  {t("mobile.businesses")}
                 </button>
+                <div className="flex items-center justify-between gap-3 rounded-xl px-4 py-3">
+                  <span className="text-sm font-bold">{t("mobile.language")}</span>
+                  <LanguageToggle tone={userName ? "onLight" : "onDark"} />
+                </div>
               </div>
             </motion.div>
           )}
@@ -3605,31 +3617,31 @@ export default function App() {
             <div>
               <Logo light />
               <p className="mt-5 max-w-md text-sm leading-6 text-white/55">
-                L'écosystème numérique qui inspire, connecte et développe les acteurs économiques africains.
+                {t("footer.tagline")}
               </p>
             </div>
             <div>
-              <h3 className="text-xs font-black uppercase tracking-[0.18em] text-lime-300">Explorer</h3>
+              <h3 className="text-xs font-black uppercase tracking-[0.18em] text-lime-300">{t("footer.explore")}</h3>
               <div className="mt-5 space-y-3 text-sm text-white/65">
-                <button onClick={scrollToMarketplace} className="block hover:text-white">Marketplace</button>
-                <button onClick={handlePublishClick} className="block hover:text-white">Publier une offre</button>
-                <button onClick={() => setFavoritesOnly(true)} className="block hover:text-white">Mes favoris</button>
+                <button onClick={scrollToMarketplace} className="block hover:text-white">{t("nav.marketplace")}</button>
+                <button onClick={handlePublishClick} className="block hover:text-white">{t("footer.publishOffer")}</button>
+                <button onClick={() => setFavoritesOnly(true)} className="block hover:text-white">{t("footer.myFavorites")}</button>
               </div>
             </div>
             <div>
-              <h3 className="text-xs font-black uppercase tracking-[0.18em] text-lime-300">Confiance</h3>
+              <h3 className="text-xs font-black uppercase tracking-[0.18em] text-lime-300">{t("footer.trust")}</h3>
               <div className="mt-5 space-y-3 text-sm text-white/65">
-                <p>Centre d'aide</p>
-                <p>Sécurité des échanges</p>
-                <p>Conditions d'utilisation</p>
+                <p>{t("footer.helpCenter")}</p>
+                <p>{t("footer.secureTrade")}</p>
+                <p>{t("footer.terms")}</p>
               </div>
             </div>
           </div>
           <div className="flex flex-col gap-4 pt-6 text-xs text-white/40 sm:flex-row sm:items-center sm:justify-between">
-            <p>© 2026 Économia. Pensé pour l'économie locale africaine.</p>
+            <p>{t("footer.rights")}</p>
             <div className="flex flex-col gap-3 sm:items-end">
               <div className="flex items-center gap-3">
-                <span className="text-[11px] font-semibold uppercase tracking-[0.18em] text-white/50">Propulsé par</span>
+                <span className="text-[11px] font-semibold uppercase tracking-[0.18em] text-white/50">{t("footer.poweredBy")}</span>
                 <span className="flex items-center rounded-2xl bg-white px-3 py-1.5 shadow-lg shadow-black/30 ring-1 ring-black/5">
                   <img
                     src={visionTechLogo}
@@ -3639,7 +3651,7 @@ export default function App() {
                   />
                 </span>
               </div>
-              <p>Version prototype MVP — TOUNSI KAMMOGNE YVAN MARCEL</p>
+              <p>{t("footer.prototype")}</p>
             </div>
           </div>
         </div>

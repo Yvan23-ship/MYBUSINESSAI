@@ -3,6 +3,7 @@ import { Command, X, Film, ChevronRight, Store, Users, UserCheck, Flag, ShieldCh
 import type { Product } from "../lib/marketplace";
 import type { EducationalVideo } from "./EducationalVideos";
 import type { VerificationRequest } from "../lib/database";
+import { useLanguage } from "../lib/i18n";
 
 // Cible de navigation dans l'espace admin après une sélection.
 export type AdminSearchTarget = "products" | "videos" | "users" | "verification" | "reports";
@@ -36,6 +37,7 @@ export function AdminSearch({
   reports: ReportHit[];
   onNavigate: (target: AdminSearchTarget) => void;
 }) {
+  const { t } = useLanguage();
   const [query, setQuery] = useState("");
   const inputRef = useRef<HTMLInputElement>(null);
 
@@ -79,7 +81,7 @@ export function AdminSearch({
       onMouseDown={(event) => { if (event.target === event.currentTarget) onClose(); }}
       role="dialog"
       aria-modal="true"
-      aria-label="Recherche dans l'espace d'administration"
+      aria-label={t("as.dialogAria")}
     >
       <div className="mt-[8vh] w-full max-w-2xl overflow-hidden rounded-2xl bg-white shadow-2xl shadow-emerald-950/30 ring-1 ring-black/5">
         <div className="flex items-center gap-3 border-b border-stone-200 px-5 py-4">
@@ -88,12 +90,12 @@ export function AdminSearch({
             ref={inputRef}
             value={query}
             onChange={(event) => setQuery(event.target.value)}
-            placeholder="Chercher une annonce, une vidéo, un membre, une certification…"
-            aria-label="Recherche dans l'administration"
+            placeholder={t("as.placeholder")}
+            aria-label={t("as.aria")}
             className="w-full bg-transparent text-base text-stone-900 outline-none placeholder:text-stone-400"
           />
           <kbd className="hidden shrink-0 rounded-md border border-stone-200 bg-stone-50 px-2 py-1 text-[10px] font-bold text-stone-400 sm:block">Échap</kbd>
-          <button onClick={onClose} aria-label="Fermer la recherche" className="grid h-9 w-9 shrink-0 place-items-center rounded-full text-stone-400 transition hover:bg-stone-100 hover:text-stone-700">
+          <button onClick={onClose} aria-label={t("as.closeAria")} className="grid h-9 w-9 shrink-0 place-items-center rounded-full text-stone-400 transition hover:bg-stone-100 hover:text-stone-700">
             <X size={18} />
           </button>
         </div>
@@ -102,19 +104,19 @@ export function AdminSearch({
           {!needle ? (
             <div className="px-4 py-10 text-center">
               <span className="mx-auto grid h-12 w-12 place-items-center rounded-2xl bg-emerald-50 text-emerald-800"><Command size={22} /></span>
-              <p className="mt-4 text-sm font-bold text-stone-700">Pilotez la plateforme au clavier</p>
-              <p className="mx-auto mt-1 max-w-sm text-xs leading-6 text-stone-500">Annonces, vidéos, utilisateurs, certifications et signalements — sautez directement vers la section concernée.</p>
+              <p className="mt-4 text-sm font-bold text-stone-700">{t("as.emptyTitle")}</p>
+              <p className="mx-auto mt-1 max-w-sm text-xs leading-6 text-stone-500">{t("as.emptyBody")}</p>
             </div>
           ) : total === 0 ? (
             <div className="px-4 py-10 text-center">
-              <p className="text-sm font-bold text-stone-700">Aucun résultat pour « {query.trim()} »</p>
-              <p className="mt-1 text-xs text-stone-500">Essayez un nom, une ville, un rôle ou un motif de signalement.</p>
+              <p className="text-sm font-bold text-stone-700">{t("as.noResults", { query: query.trim() })}</p>
+              <p className="mt-1 text-xs text-stone-500">{t("as.noResultsHint")}</p>
             </div>
           ) : (
             <>
               {productHits.length > 0 && (
                 <section aria-label="Annonces">
-                  <p className="px-3 pb-1.5 pt-2 text-[10px] font-black uppercase tracking-[0.18em] text-emerald-700">Annonces</p>
+                  <p className="px-3 pb-1.5 pt-2 text-[10px] font-black uppercase tracking-[0.18em] text-emerald-700">{t("as.sectionProducts")}</p>
                   {productHits.map((product) => (
                     <button key={product.id} onClick={() => onNavigate("products")} className="flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left transition hover:bg-stone-50">
                       <Store size={16} className="shrink-0 text-stone-400" />
@@ -130,7 +132,7 @@ export function AdminSearch({
               )}
               {videoHits.length > 0 && (
                 <section aria-label="Vidéos" className="mt-1">
-                  <p className="px-3 pb-1.5 pt-2 text-[10px] font-black uppercase tracking-[0.18em] text-emerald-700">Vidéos Savoir-Faire</p>
+                  <p className="px-3 pb-1.5 pt-2 text-[10px] font-black uppercase tracking-[0.18em] text-emerald-700">{t("as.sectionVideos")}</p>
                   {videoHits.map((video) => (
                     <button key={video.id} onClick={() => onNavigate("videos")} className="flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left transition hover:bg-stone-50">
                       <Film size={16} className="shrink-0 text-stone-400" />
@@ -146,7 +148,7 @@ export function AdminSearch({
               )}
               {userHits.length > 0 && (
                 <section aria-label="Utilisateurs" className="mt-1">
-                  <p className="px-3 pb-1.5 pt-2 text-[10px] font-black uppercase tracking-[0.18em] text-emerald-700">Utilisateurs</p>
+                  <p className="px-3 pb-1.5 pt-2 text-[10px] font-black uppercase tracking-[0.18em] text-emerald-700">{t("as.sectionUsers")}</p>
                   {userHits.map((user) => (
                     <button key={user.id} onClick={() => onNavigate("users")} className="flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left transition hover:bg-stone-50">
                       <Users size={16} className="shrink-0 text-stone-400" />
@@ -164,7 +166,7 @@ export function AdminSearch({
               )}
               {verificationHits.length > 0 && (
                 <section aria-label="Certifications" className="mt-1">
-                  <p className="px-3 pb-1.5 pt-2 text-[10px] font-black uppercase tracking-[0.18em] text-emerald-700">Certifications</p>
+                  <p className="px-3 pb-1.5 pt-2 text-[10px] font-black uppercase tracking-[0.18em] text-emerald-700">{t("as.sectionVerifications")}</p>
                   {verificationHits.map((request) => (
                     <button key={request.id} onClick={() => onNavigate("verification")} className="flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left transition hover:bg-stone-50">
                       <UserCheck size={16} className="shrink-0 text-stone-400" />
@@ -179,7 +181,7 @@ export function AdminSearch({
               )}
               {reportHits.length > 0 && (
                 <section aria-label="Signalements" className="mt-1">
-                  <p className="px-3 pb-1.5 pt-2 text-[10px] font-black uppercase tracking-[0.18em] text-emerald-700">Signalements</p>
+                  <p className="px-3 pb-1.5 pt-2 text-[10px] font-black uppercase tracking-[0.18em] text-emerald-700">{t("as.sectionReports")}</p>
                   {reportHits.map((report) => (
                     <button key={report.id} onClick={() => onNavigate("reports")} className="flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left transition hover:bg-stone-50">
                       <Flag size={16} className="shrink-0 text-stone-400" />
@@ -197,8 +199,8 @@ export function AdminSearch({
         </div>
 
         <div className="flex items-center justify-between border-t border-stone-100 px-5 py-2.5 text-[10px] font-semibold text-stone-400">
-          <span>Recherche instantanée dans le pilotage</span>
-          <span className="hidden items-center gap-1.5 sm:flex"><kbd className="rounded border border-stone-200 bg-stone-50 px-1.5 py-0.5">Ctrl</kbd>+<kbd className="rounded border border-stone-200 bg-stone-50 px-1.5 py-0.5">K</kbd> rouvrir</span>
+          <span>{t("as.footer")}</span>
+          <span className="hidden items-center gap-1.5 sm:flex"><kbd className="rounded border border-stone-200 bg-stone-50 px-1.5 py-0.5">Ctrl</kbd>+<kbd className="rounded border border-stone-200 bg-stone-50 px-1.5 py-0.5">K</kbd> {t("as.reopen")}</span>
         </div>
       </div>
     </div>

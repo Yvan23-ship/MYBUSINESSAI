@@ -4,6 +4,7 @@ import type { Product } from "../lib/marketplace";
 import { formatPrice } from "../lib/marketplace";
 import type { EducationalVideo } from "./EducationalVideos";
 import { fetchBusinessDirectory, type DirectoryBusiness } from "../lib/database";
+import { useLanguage } from "../lib/i18n";
 
 // Normalise pour la recherche : minuscules + sans accents.
 const normalize = (value: string) =>
@@ -28,6 +29,7 @@ export function GlobalSearch({
   onOpenVideo: (video: EducationalVideo) => void;
   onOpenBusiness: (ownerId: string) => void;
 }) {
+  const { t } = useLanguage();
   const [query, setQuery] = useState("");
   const [businesses, setBusinesses] = useState<DirectoryBusiness[] | null>(null);
   const inputRef = useRef<HTMLInputElement>(null);
@@ -83,7 +85,7 @@ export function GlobalSearch({
       onMouseDown={(event) => { if (event.target === event.currentTarget) onClose(); }}
       role="dialog"
       aria-modal="true"
-      aria-label="Recherche globale Économia"
+      aria-label={t("gs.dialogAria")}
     >
       <div className="mt-[8vh] w-full max-w-2xl overflow-hidden rounded-2xl bg-white shadow-2xl shadow-emerald-950/30 ring-1 ring-black/5">
         <div className="flex items-center gap-3 border-b border-stone-200 px-5 py-4">
@@ -92,12 +94,12 @@ export function GlobalSearch({
             ref={inputRef}
             value={query}
             onChange={(event) => setQuery(event.target.value)}
-            placeholder="Chercher une offre, une vidéo, une entreprise…"
-            aria-label="Recherche globale"
+            placeholder={t("gs.placeholder")}
+            aria-label={t("gs.aria")}
             className="w-full bg-transparent text-base text-stone-900 outline-none placeholder:text-stone-400"
           />
           <kbd className="hidden shrink-0 rounded-md border border-stone-200 bg-stone-50 px-2 py-1 text-[10px] font-bold text-stone-400 sm:block">Échap</kbd>
-          <button onClick={onClose} aria-label="Fermer la recherche" className="grid h-9 w-9 shrink-0 place-items-center rounded-full text-stone-400 transition hover:bg-stone-100 hover:text-stone-700">
+          <button onClick={onClose} aria-label={t("gs.closeAria")} className="grid h-9 w-9 shrink-0 place-items-center rounded-full text-stone-400 transition hover:bg-stone-100 hover:text-stone-700">
             <X size={18} />
           </button>
         </div>
@@ -106,19 +108,19 @@ export function GlobalSearch({
           {!needle ? (
             <div className="px-4 py-10 text-center">
               <span className="mx-auto grid h-12 w-12 place-items-center rounded-2xl bg-emerald-50 text-emerald-800"><Command size={22} /></span>
-              <p className="mt-4 text-sm font-bold text-stone-700">Une seule barre, tout le marché</p>
-              <p className="mx-auto mt-1 max-w-sm text-xs leading-6 text-stone-500">Annonces, vidéos Savoir-Faire et pages entreprises — résultats instantanés, accents indifférents.</p>
+              <p className="mt-4 text-sm font-bold text-stone-700">{t("gs.emptyTitle")}</p>
+              <p className="mx-auto mt-1 max-w-sm text-xs leading-6 text-stone-500">{t("gs.emptyBody")}</p>
             </div>
           ) : total === 0 ? (
             <div className="px-4 py-10 text-center">
-              <p className="text-sm font-bold text-stone-700">Aucun résultat pour « {query.trim()} »</p>
-              <p className="mt-1 text-xs text-stone-500">Essayez un terme plus court, un autre quartier ou une catégorie.</p>
+              <p className="text-sm font-bold text-stone-700">{t("gs.noResults", { query: query.trim() })}</p>
+              <p className="mt-1 text-xs text-stone-500">{t("gs.noResultsHint")}</p>
             </div>
           ) : (
             <>
               {productHits.length > 0 && (
                 <section aria-label="Offres">
-                  <p className="px-3 pb-1.5 pt-2 text-[10px] font-black uppercase tracking-[0.18em] text-emerald-700">Offres</p>
+                  <p className="px-3 pb-1.5 pt-2 text-[10px] font-black uppercase tracking-[0.18em] text-emerald-700">{t("gs.sectionOffers")}</p>
                   {productHits.map((product) => (
                     <button key={product.id} onClick={() => onOpenProduct(product)} className="flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left transition hover:bg-stone-50">
                       <img src={product.image} alt="" loading="lazy" className="h-12 w-16 shrink-0 rounded-lg object-cover" />
@@ -133,7 +135,7 @@ export function GlobalSearch({
               )}
               {videoHits.length > 0 && (
                 <section aria-label="Vidéos" className="mt-1">
-                  <p className="px-3 pb-1.5 pt-2 text-[10px] font-black uppercase tracking-[0.18em] text-emerald-700">Savoir-Faire</p>
+                  <p className="px-3 pb-1.5 pt-2 text-[10px] font-black uppercase tracking-[0.18em] text-emerald-700">{t("gs.sectionVideos")}</p>
                   {videoHits.map((video) => (
                     <button key={video.id} onClick={() => onOpenVideo(video)} className="flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left transition hover:bg-stone-50">
                       <span className="relative grid h-12 w-[4.75rem] shrink-0 place-items-center overflow-hidden rounded-lg bg-emerald-950 text-lime-300">
@@ -151,7 +153,7 @@ export function GlobalSearch({
               )}
               {businessHits.length > 0 && (
                 <section aria-label="Entreprises" className="mt-1">
-                  <p className="px-3 pb-1.5 pt-2 text-[10px] font-black uppercase tracking-[0.18em] text-emerald-700">Pages entreprises</p>
+                  <p className="px-3 pb-1.5 pt-2 text-[10px] font-black uppercase tracking-[0.18em] text-emerald-700">{t("gs.sectionBusinesses")}</p>
                   {businessHits.map((business) => (
                     <button key={business.ownerId} onClick={() => onOpenBusiness(business.ownerId)} className="flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left transition hover:bg-stone-50">
                       {business.logoUrl ? (
@@ -173,8 +175,8 @@ export function GlobalSearch({
         </div>
 
         <div className="flex items-center justify-between border-t border-stone-100 px-5 py-2.5 text-[10px] font-semibold text-stone-400">
-          <span>Recherche instantanée sur la plateforme</span>
-          <span className="hidden items-center gap-1.5 sm:flex"><kbd className="rounded border border-stone-200 bg-stone-50 px-1.5 py-0.5">Ctrl</kbd>+<kbd className="rounded border border-stone-200 bg-stone-50 px-1.5 py-0.5">K</kbd> rouvrir</span>
+          <span>{t("gs.footer")}</span>
+          <span className="hidden items-center gap-1.5 sm:flex"><kbd className="rounded border border-stone-200 bg-stone-50 px-1.5 py-0.5">Ctrl</kbd>+<kbd className="rounded border border-stone-200 bg-stone-50 px-1.5 py-0.5">K</kbd> {t("gs.reopen")}</span>
         </div>
       </div>
     </div>

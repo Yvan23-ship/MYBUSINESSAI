@@ -28,6 +28,7 @@ import { AnimatedCounter } from "../components/AnimatedCounter";
 import { categories, categoryIcons, formatPrice, type Category, type Product } from "../lib/marketplace";
 import { fetchOpportunities, opportunityTypeLabel, type Opportunity } from "../lib/opportunities";
 import type { PlatformStats, Testimonial } from "../lib/database";
+import { useLanguage } from "../lib/i18n";
 
 const heroImage =
   "https://images.pexels.com/photos/38786760/pexels-photo-38786760.jpeg?auto=compress&cs=tinysrgb&fit=crop&h=1200&w=2000";
@@ -45,6 +46,7 @@ function ProductCard({
   onOpen: () => void;
   index: number;
 }) {
+  const { t } = useLanguage();
   return (
     <motion.article
       initial={{ opacity: 0, y: 24 }}
@@ -59,7 +61,7 @@ function ProductCard({
           type="button"
           onClick={onOpen}
           className="block h-full w-full cursor-pointer overflow-hidden"
-          aria-label={`Voir ${product.title}`}
+          aria-label={t("card.viewAria", { title: product.title })}
         >
           <img
             src={product.image}
@@ -72,16 +74,16 @@ function ProductCard({
         {(typeof product.trustScore === "number" && product.trustScore >= 70) || product.verified ? (
           <span className="pointer-events-none absolute left-3 top-3 flex items-center gap-1 rounded-full bg-emerald-950/85 py-1 pl-1.5 pr-2.5 text-[9px] font-black uppercase tracking-[0.08em] text-lime-300 backdrop-blur-sm">
             <BadgeCheck size={12} strokeWidth={2.5} />
-            {typeof product.trustScore === "number" && product.trustScore >= 70 ? `Confiance ${Math.round(product.trustScore)}` : "Vérifié"}
+            {typeof product.trustScore === "number" && product.trustScore >= 70 ? t("card.trust", { score: Math.round(product.trustScore) }) : t("card.verified")}
           </span>
         ) : null}
         <span className="pointer-events-none absolute bottom-3 left-1/2 -translate-x-1/2 translate-y-2 rounded-full bg-white/95 px-4 py-2 text-[10px] font-black uppercase tracking-[0.14em] text-emerald-950 opacity-0 shadow-lg backdrop-blur transition-all duration-300 group-hover:translate-y-0 group-hover:opacity-100">
-          Aperçu rapide
+          {t("card.quickView")}
         </span>
         <button
           type="button"
           onClick={onFavorite}
-          aria-label={favorite ? "Retirer des favoris" : "Ajouter aux favoris"}
+          aria-label={favorite ? t("card.favRemove") : t("card.favAdd")}
           aria-pressed={favorite}
           className="absolute right-3 top-3 grid h-10 w-10 place-items-center rounded-full bg-white/90 shadow-sm backdrop-blur transition hover:scale-110 active:scale-90"
         >
@@ -101,7 +103,7 @@ function ProductCard({
           <span>{product.category}</span>
           <span className="flex items-center gap-1 font-medium normal-case tracking-normal text-stone-500">
             <Star size={13} fill="currentColor" className="text-amber-500" />
-            {product.rating || "Nouveau"}
+            {product.rating || t("card.new")}
           </span>
         </div>
         <h3 className="truncate text-[1.05rem] font-bold text-stone-900 transition group-hover:text-emerald-800">
@@ -124,22 +126,24 @@ function ProductCard({
 // Section « Les acteurs » : parcours selon le profil, façon onglets.
 // Contenu descriptif fixe (pas de chiffres) — sert à expliquer la plateforme.
 const ACTOR_JOURNEYS = [
-  { id: "buyer", label: "Acheteur", icon: ShoppingCart, title: "Trouver ce dont vous avez besoin, en confiance", steps: ["Parcourez les annonces locales par catégorie ou recherche", "Payez via le porte-monnaie Ecocash, les fonds restent sécurisés", "Confirmez la réception avec un code, ou ouvrez un litige si besoin"] },
-  { id: "seller", label: "Vendeur", icon: Store, title: "Vendre sans craindre les impayés", steps: ["Publiez votre offre en quelques minutes, photo et prix suffisent", "Recevez une commande : les fonds sont déjà sécurisés côté acheteur", "Expédiez, puis récupérez votre paiement après la période de protection"] },
-  { id: "producer", label: "Producteur", icon: Sprout, title: "Vendre directement, sans intermédiaire", steps: ["Présentez votre production réelle, quantités et disponibilité", "Construisez votre réputation grâce aux avis vérifiés", "Développez une clientèle fidèle grâce à votre indice de confiance"] },
-  { id: "provider", label: "Prestataire", icon: Briefcase, title: "Proposer vos services localement", steps: ["Décrivez votre service et votre zone d'intervention", "Échangez directement avec vos clients par message", "Renforcez votre crédibilité avec un badge de certification"] },
+  { id: "buyer", icon: ShoppingCart },
+  { id: "seller", icon: Store },
+  { id: "producer", icon: Sprout },
+  { id: "provider", icon: Briefcase },
 ] as const;
 
 function ActorsShowcase() {
+  const { t } = useLanguage();
   const [active, setActive] = useState(0);
   const actor = ACTOR_JOURNEYS[active];
+  const steps = [t(`actors.${actor.id}.step1`), t(`actors.${actor.id}.step2`), t(`actors.${actor.id}.step3`)];
   const Icon = actor.icon;
   return (
     <section className="py-20 sm:py-28">
       <div className="mx-auto max-w-[1600px] px-4 sm:px-6 md:px-8 xl:px-12">
-        <p className="text-xs font-black uppercase tracking-[0.22em] text-emerald-700">Les acteurs d'Économia</p>
+        <p className="text-xs font-black uppercase tracking-[0.22em] text-emerald-700">{t("actors.kicker")}</p>
         <h2 className="mt-3 max-w-2xl font-display text-4xl font-semibold leading-tight tracking-[-0.04em] text-emerald-950 sm:text-5xl">
-          Un parcours simple, pour chaque profil.
+          {t("actors.title")}
         </h2>
 
         <div className="no-scrollbar mt-9 flex gap-2 overflow-x-auto pb-2">
@@ -151,7 +155,7 @@ function ActorsShowcase() {
                 onClick={() => setActive(index)}
                 className={`flex shrink-0 items-center gap-2 rounded-full border px-5 py-3 text-sm font-bold transition ${active === index ? "border-emerald-950 bg-emerald-950 text-white" : "border-stone-300 text-stone-600 hover:border-emerald-700 hover:text-emerald-800"}`}
               >
-                <JourneyIcon size={16} /> {journey.label}
+                <JourneyIcon size={16} /> {t(`actors.${journey.id}.label`)}
               </button>
             );
           })}
@@ -160,10 +164,10 @@ function ActorsShowcase() {
         <motion.div key={actor.id} initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} className="mt-8 grid gap-8 rounded-[1.75rem] bg-emerald-950 p-8 text-white sm:p-10 lg:grid-cols-[0.4fr_0.6fr] lg:items-center">
           <div>
             <span className="grid h-14 w-14 place-items-center rounded-full bg-lime-300 text-emerald-950"><Icon size={24} /></span>
-            <h3 className="mt-5 font-display text-2xl font-semibold sm:text-3xl">{actor.title}</h3>
+            <h3 className="mt-5 font-display text-2xl font-semibold sm:text-3xl">{t(`actors.${actor.id}.title`)}</h3>
           </div>
           <ol className="space-y-4">
-            {actor.steps.map((step, index) => (
+            {steps.map((step, index) => (
               <li key={step} className="flex items-start gap-3">
                 <span className="mt-0.5 grid h-6 w-6 shrink-0 place-items-center rounded-full bg-white/15 text-xs font-black">{index + 1}</span>
                 <span className="text-sm leading-6 text-white/85">{step}</span>
@@ -178,10 +182,11 @@ function ActorsShowcase() {
 
 // Bandeau de statistiques réelles (jamais de chiffres inventés).
 function PlatformStatsBanner({ stats }: { stats: PlatformStats }) {
+  const { t } = useLanguage();
   const items = [
-    { label: "Membres inscrits", value: stats.totalUsers },
-    { label: "Annonces publiées", value: stats.totalListings },
-    { label: "Catégories actives", value: Object.keys(stats.categoryCounts).length },
+    { label: t("stats.members"), value: stats.totalUsers },
+    { label: t("stats.listings"), value: stats.totalListings },
+    { label: t("stats.categories"), value: Object.keys(stats.categoryCounts).length },
   ];
   return (
     <section className="px-4 sm:px-6 md:px-8 xl:px-12">
@@ -194,7 +199,7 @@ function PlatformStatsBanner({ stats }: { stats: PlatformStats }) {
             </div>
           ))}
         </div>
-        <p className="mt-8 text-center text-[11px] text-white/40">Chiffres réels de la plateforme, mis à jour en continu.</p>
+        <p className="mt-8 text-center text-[11px] text-white/40">{t("stats.note")}</p>
       </div>
     </section>
   );
@@ -202,12 +207,13 @@ function PlatformStatsBanner({ stats }: { stats: PlatformStats }) {
 
 // Témoignages réels — n'affiche que de vrais avis, sinon la section se masque.
 function TestimonialsSection({ testimonials }: { testimonials: Testimonial[] }) {
+  const { t } = useLanguage();
   if (!testimonials.length) return null;
   return (
     <section className="bg-[#edf3ec] py-16 sm:py-20">
       <div className="mx-auto max-w-[1600px] px-4 sm:px-6 md:px-8 xl:px-12">
-        <p className="text-xs font-black uppercase tracking-[0.18em] text-emerald-700">Ils utilisent Économia</p>
-        <h2 className="mt-3 font-display text-3xl font-semibold text-emerald-950 sm:text-4xl">Avis vérifiés de la communauté</h2>
+        <p className="text-xs font-black uppercase tracking-[0.18em] text-emerald-700">{t("testimonials.kicker")}</p>
+        <h2 className="mt-3 font-display text-3xl font-semibold text-emerald-950 sm:text-4xl">{t("testimonials.title")}</h2>
         <div className="mt-9 grid gap-6 md:grid-cols-3">
           {testimonials.map((testimonial) => (
             <figure key={testimonial.id} className="rounded-2xl bg-white p-6 shadow-sm">
@@ -217,7 +223,7 @@ function TestimonialsSection({ testimonials }: { testimonials: Testimonial[] }) 
               <blockquote className="mt-4 font-display text-lg italic leading-relaxed text-stone-800">« {testimonial.quote} »</blockquote>
               <figcaption className="mt-5 border-t border-stone-200 pt-4">
                 <p className="text-sm font-bold text-stone-900">{testimonial.reviewerName}</p>
-                <p className="text-xs text-stone-400">{testimonial.meta} · Achat vérifié</p>
+                <p className="text-xs text-stone-400">{testimonial.meta} · {t("testimonials.verifiedPurchase")}</p>
               </figcaption>
             </figure>
           ))}
@@ -229,34 +235,35 @@ function TestimonialsSection({ testimonials }: { testimonials: Testimonial[] }) 
 
 // CTA final en double colonne, basé sur le vrai nombre d'utilisateurs.
 function JoinSplitCTA({ totalUsers, onBuyerClick, onSellerClick }: { totalUsers: number; onBuyerClick: () => void; onSellerClick: () => void }) {
+  const { t, lang } = useLanguage();
   const trustLine = totalUsers >= 20
-    ? `Déjà ${totalUsers.toLocaleString("fr-FR")} membres sur Économia`
-    : "Rejoignez les tout premiers membres d'Économia";
+    ? t("cta.trustMany", { count: totalUsers.toLocaleString(lang === "fr" ? "fr-FR" : "en-US") })
+    : t("cta.trustFew");
   return (
     <section className="mx-4 mb-24 mt-16 overflow-hidden rounded-[1.5rem] sm:mx-6 sm:rounded-[2rem] md:mx-8 xl:mx-12">
       <div className="grid md:grid-cols-2">
         <div className="bg-lime-300 p-8 sm:p-12">
-          <p className="text-xs font-black uppercase tracking-[0.2em] text-emerald-800">Vous cherchez un produit ou un service ?</p>
-          <h3 className="mt-4 font-display text-3xl font-semibold leading-tight tracking-[-0.03em] text-emerald-950 sm:text-4xl">Trouvez-le près de chez vous.</h3>
+          <p className="text-xs font-black uppercase tracking-[0.2em] text-emerald-800">{t("cta.buyer.kicker")}</p>
+          <h3 className="mt-4 font-display text-3xl font-semibold leading-tight tracking-[-0.03em] text-emerald-950 sm:text-4xl">{t("cta.buyer.title")}</h3>
           <ul className="mt-6 space-y-3 text-sm font-semibold text-emerald-950">
-            <li className="flex items-start gap-2"><Check size={16} className="mt-0.5 shrink-0" /> Paiement sécurisé, fonds bloqués jusqu'à réception</li>
-            <li className="flex items-start gap-2"><Check size={16} className="mt-0.5 shrink-0" /> Litiges examinés équitablement, jamais automatiques</li>
-            <li className="flex items-start gap-2"><Check size={16} className="mt-0.5 shrink-0" /> Profils avec indice de confiance et avis vérifiés</li>
+            <li className="flex items-start gap-2"><Check size={16} className="mt-0.5 shrink-0" /> {t("cta.buyer.li1")}</li>
+            <li className="flex items-start gap-2"><Check size={16} className="mt-0.5 shrink-0" /> {t("cta.buyer.li2")}</li>
+            <li className="flex items-start gap-2"><Check size={16} className="mt-0.5 shrink-0" /> {t("cta.buyer.li3")}</li>
           </ul>
           <button onClick={onBuyerClick} className="mt-7 flex items-center gap-2 rounded-full bg-emerald-950 px-6 py-3.5 text-sm font-black text-white transition hover:bg-emerald-800">
-            Créer mon compte acheteur <ArrowRight size={16} />
+            {t("cta.buyer.button")} <ArrowRight size={16} />
           </button>
         </div>
         <div className="bg-emerald-950 p-8 text-white sm:p-12">
-          <p className="text-xs font-black uppercase tracking-[0.2em] text-lime-300">Vous avez un produit ou un savoir-faire ?</p>
-          <h3 className="mt-4 font-display text-3xl font-semibold leading-tight tracking-[-0.03em] sm:text-4xl">Faites-le connaître.</h3>
+          <p className="text-xs font-black uppercase tracking-[0.2em] text-lime-300">{t("cta.seller.kicker")}</p>
+          <h3 className="mt-4 font-display text-3xl font-semibold leading-tight tracking-[-0.03em] sm:text-4xl">{t("cta.seller.title")}</h3>
           <ul className="mt-6 space-y-3 text-sm font-semibold text-white/85">
-            <li className="flex items-start gap-2"><Check size={16} className="mt-0.5 shrink-0 text-lime-300" /> Publication gratuite, en quelques minutes</li>
-            <li className="flex items-start gap-2"><Check size={16} className="mt-0.5 shrink-0 text-lime-300" /> Paiement garanti dès la commande confirmée</li>
-            <li className="flex items-start gap-2"><Check size={16} className="mt-0.5 shrink-0 text-lime-300" /> Un profil public qui valorise votre réputation</li>
+            <li className="flex items-start gap-2"><Check size={16} className="mt-0.5 shrink-0 text-lime-300" /> {t("cta.seller.li1")}</li>
+            <li className="flex items-start gap-2"><Check size={16} className="mt-0.5 shrink-0 text-lime-300" /> {t("cta.seller.li2")}</li>
+            <li className="flex items-start gap-2"><Check size={16} className="mt-0.5 shrink-0 text-lime-300" /> {t("cta.seller.li3")}</li>
           </ul>
           <button onClick={onSellerClick} className="mt-7 flex items-center gap-2 rounded-full bg-lime-300 px-6 py-3.5 text-sm font-black text-emerald-950 transition hover:bg-lime-200">
-            Créer mon compte vendeur <ArrowRight size={16} />
+            {t("cta.seller.button")} <ArrowRight size={16} />
           </button>
         </div>
       </div>
@@ -268,6 +275,7 @@ function JoinSplitCTA({ totalUsers, onBuyerClick, onSellerClick }: { totalUsers:
 // Rail horizontal « Produits populaires » : uniquement des annonces réelles,
 // classées par note puis volume d'avis.
 function PopularProductsRail({ products, onOpen }: { products: Product[]; onOpen: (product: Product) => void }) {
+  const { t } = useLanguage();
   const popular = useMemo(
     () => [...products]
       .filter((product) => product.status !== "Masqué")
@@ -281,10 +289,10 @@ function PopularProductsRail({ products, onOpen }: { products: Product[]; onOpen
       <div className="mx-auto max-w-[1600px] px-4 sm:px-6 md:px-8 xl:px-12">
         <div className="flex items-end justify-between gap-4">
           <div>
-            <p className="text-xs font-black uppercase tracking-[0.22em] text-emerald-700">Tendances</p>
-            <h2 className="mt-2 font-display text-3xl font-semibold tracking-[-0.03em] text-emerald-950 sm:text-4xl">Produits populaires</h2>
+            <p className="text-xs font-black uppercase tracking-[0.22em] text-emerald-700">{t("popular.kicker")}</p>
+            <h2 className="mt-2 font-display text-3xl font-semibold tracking-[-0.03em] text-emerald-950 sm:text-4xl">{t("popular.title")}</h2>
           </div>
-          <span className="hidden text-xs font-semibold text-stone-400 sm:block">Classés par note et nombre d'avis</span>
+          <span className="hidden text-xs font-semibold text-stone-400 sm:block">{t("popular.note")}</span>
         </div>
         <div className="no-scrollbar -mx-1 mt-6 flex snap-x snap-mandatory gap-4 overflow-x-auto px-1 pb-3">
           {popular.map((product) => (
@@ -305,6 +313,7 @@ function PopularProductsRail({ products, onOpen }: { products: Product[]; onOpen
 
 // Section « Opportunités d'investissement » : données réelles de la table opportunities.
 function InvestmentOpportunities({ onSeeAll }: { onSeeAll: () => void }) {
+  const { t, lang } = useLanguage();
   const [items, setItems] = useState<Opportunity[] | null>(null);
 
   useEffect(() => {
@@ -320,11 +329,11 @@ function InvestmentOpportunities({ onSeeAll }: { onSeeAll: () => void }) {
       <div className="mx-auto max-w-[1600px] px-4 sm:px-6 md:px-8 xl:px-12">
         <div className="flex items-end justify-between gap-4">
           <div>
-            <p className="flex items-center gap-2 text-xs font-black uppercase tracking-[0.22em] text-emerald-700"><TrendingUp size={16} /> Opportunités d'investissement</p>
-            <h2 className="mt-2 max-w-2xl font-display text-3xl font-semibold tracking-[-0.03em] text-emerald-950 sm:text-4xl">Des projets concrets cherchent des partenaires</h2>
+            <p className="flex items-center gap-2 text-xs font-black uppercase tracking-[0.22em] text-emerald-700"><TrendingUp size={16} /> {t("investment.kicker")}</p>
+            <h2 className="mt-2 max-w-2xl font-display text-3xl font-semibold tracking-[-0.03em] text-emerald-950 sm:text-4xl">{t("investment.title")}</h2>
           </div>
           <button onClick={onSeeAll} className="flex shrink-0 items-center gap-1.5 rounded-full border border-emerald-200 bg-white px-4 py-2.5 text-xs font-black text-emerald-800 transition hover:border-emerald-600">
-            Tout voir <ArrowRight size={14} />
+            {t("investment.seeAll")} <ArrowRight size={14} />
           </button>
         </div>
 
@@ -335,10 +344,10 @@ function InvestmentOpportunities({ onSeeAll }: { onSeeAll: () => void }) {
         ) : items.length === 0 ? (
           <button onClick={onSeeAll} className="mt-6 flex w-full flex-col items-start gap-3 rounded-2xl border border-dashed border-emerald-300 bg-emerald-50/50 p-6 text-left transition hover:border-emerald-500 sm:flex-row sm:items-center sm:justify-between">
             <span>
-              <span className="block text-base font-black text-emerald-950">Aucune opportunité d'investissement publiée</span>
-              <span className="mt-1 block text-sm text-stone-500">Soyez le premier à présenter un projet, ou consultez les autres types d'opportunités.</span>
+              <span className="block text-base font-black text-emerald-950">{t("investment.emptyTitle")}</span>
+              <span className="mt-1 block text-sm text-stone-500">{t("investment.emptyBody")}</span>
             </span>
-            <span className="flex shrink-0 items-center gap-2 rounded-full bg-emerald-950 px-5 py-3 text-xs font-black text-white">Voir les opportunités <ArrowRight size={14} /></span>
+            <span className="flex shrink-0 items-center gap-2 rounded-full bg-emerald-950 px-5 py-3 text-xs font-black text-white">{t("investment.emptyCta")} <ArrowRight size={14} /></span>
           </button>
         ) : (
           <div className="mt-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
@@ -349,9 +358,9 @@ function InvestmentOpportunities({ onSeeAll }: { onSeeAll: () => void }) {
                 <span className="mt-1.5 line-clamp-2 text-xs leading-5 text-stone-500">{item.description}</span>
                 <span className="mt-3 flex flex-wrap items-center gap-3 text-[11px] font-semibold text-stone-500">
                   {item.city && <span className="flex items-center gap-1"><MapPin size={12} />{item.city}</span>}
-                  {item.budgetAmount !== null && <span className="font-black text-emerald-800">{item.budgetAmount.toLocaleString("fr-FR")} {item.currency}</span>}
+                  {item.budgetAmount !== null && <span className="font-black text-emerald-800">{item.budgetAmount.toLocaleString(lang === "fr" ? "fr-FR" : "en-US")} {item.currency}</span>}
                 </span>
-                <span className="mt-3 flex items-center gap-1 text-[11px] font-black text-emerald-900">Lire la suite <ArrowRight size={12} className="transition group-hover:translate-x-0.5" /></span>
+                <span className="mt-3 flex items-center gap-1 text-[11px] font-black text-emerald-900">{t("investment.readMore")} <ArrowRight size={12} className="transition group-hover:translate-x-0.5" /></span>
               </button>
             ))}
           </div>
@@ -424,6 +433,7 @@ export function HomePage({
   onShareBusiness,
   onRequestAuth,
 }: HomePageProps) {
+  const { t } = useLanguage();
   const navigate = useNavigate();
 
   return (
@@ -432,10 +442,10 @@ export function HomePage({
           <div className="mx-auto max-w-[1600px] px-4 sm:px-6 md:px-8 xl:px-12">
             <div className="mb-5 flex items-center justify-between gap-4">
               <div>
-                <p className="text-xs font-black uppercase tracking-[0.18em] text-emerald-700">En direct des acteurs locaux</p>
-                <h2 className="mt-1 font-display text-2xl font-semibold text-emerald-950">Stories du jour</h2>
+                <p className="text-xs font-black uppercase tracking-[0.18em] text-emerald-700">{t("stories.kicker")}</p>
+                <h2 className="mt-1 font-display text-2xl font-semibold text-emerald-950">{t("stories.title")}</h2>
               </div>
-              <p className="hidden text-xs text-stone-400 sm:block">Photos visibles pendant 24 heures</p>
+              <p className="hidden text-xs text-stone-400 sm:block">{t("stories.note")}</p>
             </div>
             <StoriesBar onOpenListing={onOpenListingById} onOpenBusiness={onOpenBusinessProfile} />
           </div>
@@ -448,7 +458,7 @@ export function HomePage({
             animate={{ scale: 1 }}
             transition={{ duration: 1.6, ease: [0.2, 0.75, 0.2, 1] }}
             src={heroImage}
-            alt="Marché local africain animé"
+            alt={t("hero.alt")}
             className="absolute inset-0 h-full w-full object-cover object-[58%_center] sm:object-center"
             fetchPriority="high"
           />
@@ -461,16 +471,16 @@ export function HomePage({
               className="max-w-4xl"
             >
               <p className="mb-4 text-[11px] font-black uppercase tracking-[0.2em] text-lime-300 sm:mb-5 sm:text-sm sm:tracking-[0.24em]">
-                L'économie locale, enfin visible
+                {t("hero.kicker")}
               </p>
               <h1 className="font-display text-[clamp(3.35rem,14vw,8.5rem)] font-semibold leading-[0.82] tracking-[-0.065em] text-white sm:leading-[0.78]">
                 Économia
               </h1>
               <p className="mt-5 max-w-2xl text-balance font-display text-[clamp(1.65rem,5vw,3.3rem)] font-medium leading-[1.06] tracking-[-0.035em] text-white sm:mt-7">
-                Trouvez. Échangez. Faites grandir vos idées.
+                {t("hero.tagline")}
               </p>
               <p className="mt-4 max-w-xl text-sm leading-6 text-white/75 min-[380px]:text-base min-[380px]:leading-7 sm:mt-5 sm:text-lg">
-                Produits, services et talents locaux réunis dans un espace simple, fiable et pensé pour l'Afrique.
+                {t("hero.sub")}
               </p>
             </motion.div>
 
@@ -489,9 +499,9 @@ export function HomePage({
                 <input
                   value={query}
                   onChange={(event) => onQueryChange(event.target.value)}
-                  placeholder="Que recherchez-vous ?"
+                  placeholder={t("hero.searchPlaceholder")}
                   className="w-full bg-transparent text-sm text-stone-800 outline-none placeholder:text-stone-400 sm:text-base"
-                  aria-label="Rechercher un produit ou un service"
+                  aria-label={t("hero.searchAria")}
                 />
               </label>
               <div className="hidden h-7 w-px self-center bg-stone-200 md:block" />
@@ -501,15 +511,15 @@ export function HomePage({
                   value={location}
                   onChange={(event) => onLocationChange(event.target.value)}
                   className="w-full appearance-none bg-transparent text-sm font-semibold text-stone-600 outline-none"
-                  aria-label="Choisir une ville"
+                  aria-label={t("hero.cityAria")}
                 >
-                  <option>Toutes les villes</option>
+                  <option value="Toutes les villes">{t("city.all")}</option>
                   <option>Douala</option>
                   <option>Yaoundé</option>
                   <option>Bafoussam</option>
                   <option>Kribi</option>
                   <option>Buea</option>
-                  <option>À distance</option>
+                  <option value="À distance">{t("city.remote")}</option>
                 </select>
                 <ChevronDown size={15} className="text-stone-400" />
               </label>
@@ -517,7 +527,7 @@ export function HomePage({
                 disabled={aiSearching}
                 className="min-h-12 rounded-xl bg-emerald-950 px-7 py-3.5 text-sm font-bold text-white transition hover:bg-emerald-800 disabled:opacity-60 md:rounded-full"
               >
-                {aiSearching ? "Analyse..." : "Rechercher"}
+                {aiSearching ? t("hero.analyzing") : t("hero.search")}
               </button>
             </motion.form>
           </div>
@@ -529,29 +539,29 @@ export function HomePage({
             <div className="grid gap-9 lg:grid-cols-[1fr_0.9fr] lg:items-end">
               <motion.div initial={{ opacity: 0, y: 18 }} animate={{ opacity: 1, y: 0 }}>
                 <div className="flex items-center gap-2 text-xs font-black uppercase tracking-[0.18em] text-emerald-700">
-                  <span>Votre espace Économia</span>
-                  {userVerified && <span className="flex items-center gap-1 rounded-full bg-emerald-700 px-2.5 py-1 text-[9px] text-white"><ShieldCheck size={12} /> Certifié</span>}
+                  <span>{t("member.kicker")}</span>
+                  {userVerified && <span className="flex items-center gap-1 rounded-full bg-emerald-700 px-2.5 py-1 text-[9px] text-white"><ShieldCheck size={12} /> {t("member.verified")}</span>}
                 </div>
                 <h1 className="mt-4 text-balance font-display text-5xl font-semibold leading-[0.95] tracking-[-0.045em] text-emerald-950 sm:text-6xl lg:text-7xl">
-                  Bonjour, {userName.split(" ")[0]}.
+                  {t("member.hello", { name: userName.split(" ")[0] })}
                 </h1>
-                <p className="mt-5 max-w-2xl text-base leading-7 text-stone-600 sm:text-lg">Trouvez une opportunité, partagez votre savoir-faire et suivez le développement de votre activité.</p>
+                <p className="mt-5 max-w-2xl text-base leading-7 text-stone-600 sm:text-lg">{t("member.tagline")}</p>
                 <form
                   onSubmit={(event) => { event.preventDefault(); void onSearch(); }}
                   className="mt-7 flex max-w-2xl gap-2 rounded-2xl bg-white p-2 shadow-sm"
                 >
-                  <label className="flex min-w-0 flex-1 items-center gap-3 px-3"><Search size={19} className="text-emerald-700" /><input value={query} onChange={(event) => onQueryChange(event.target.value)} placeholder="Rechercher une offre locale..." className="min-w-0 flex-1 bg-transparent py-3 text-sm outline-none" /></label>
-                  <button disabled={aiSearching} className="rounded-xl bg-emerald-950 px-5 text-sm font-black text-white disabled:opacity-60"><span className="hidden min-[420px]:inline">{aiSearching ? "Analyse..." : "Rechercher"}</span><Search className="min-[420px]:hidden" size={18} /></button>
+                  <label className="flex min-w-0 flex-1 items-center gap-3 px-3"><Search size={19} className="text-emerald-700" /><input value={query} onChange={(event) => onQueryChange(event.target.value)} placeholder={t("member.searchPlaceholder")} className="min-w-0 flex-1 bg-transparent py-3 text-sm outline-none" /></label>
+                  <button disabled={aiSearching} className="rounded-xl bg-emerald-950 px-5 text-sm font-black text-white disabled:opacity-60"><span className="hidden min-[420px]:inline">{aiSearching ? t("hero.analyzing") : t("hero.search")}</span><Search className="min-[420px]:hidden" size={18} /></button>
                 </form>
               </motion.div>
 
               <motion.div initial={{ opacity: 0, y: 18 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.1 }} className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-2 xl:grid-cols-3">
                 {[
-                  { label: "Publier une offre", description: "Produit ou service", icon: Plus, action: onPublish },
-                  { label: "Créer une story", description: "Visible 24 heures", icon: Play, action: () => document.getElementById("stories")?.scrollIntoView({ behavior: "smooth", block: "start" }) },
-                  { label: "Partager un cours", description: "Vidéo éducative", icon: Film, action: onVideoPublish },
-                  { label: "Mes messages", description: "Échanger directement", icon: MessageCircle, action: () => onOpenMessages() },
-                  { label: "Ma page", description: "Personnaliser ma vitrine", icon: Briefcase, action: () => onOpenBusinessSpace() },
+                  { label: t("action.publish.label"), description: t("action.publish.desc"), icon: Plus, action: onPublish },
+                  { label: t("action.story.label"), description: t("action.story.desc"), icon: Play, action: () => document.getElementById("stories")?.scrollIntoView({ behavior: "smooth", block: "start" }) },
+                  { label: t("action.course.label"), description: t("action.course.desc"), icon: Film, action: onVideoPublish },
+                  { label: t("action.messages.label"), description: t("action.messages.desc"), icon: MessageCircle, action: () => onOpenMessages() },
+                  { label: t("action.mine.label"), description: t("action.mine.desc"), icon: Briefcase, action: () => onOpenBusinessSpace() },
                 ].map((action) => {
                   const Icon = action.icon;
                   return <button key={action.label} onClick={action.action} className="group min-h-32 rounded-2xl border border-emerald-900/10 bg-white p-4 text-left shadow-sm transition hover:-translate-y-1 hover:shadow-lg"><span className="grid h-10 w-10 place-items-center rounded-full bg-emerald-100 text-emerald-800 transition group-hover:bg-lime-300"><Icon size={18} /></span><span className="mt-5 block text-sm font-black text-emerald-950">{action.label}</span><span className="mt-1 block text-[11px] text-stone-500">{action.description}</span></button>;
@@ -567,14 +577,14 @@ export function HomePage({
             <div className="flex flex-col justify-between gap-5 lg:flex-row lg:items-end">
               <div>
                 <p className="text-xs font-black uppercase tracking-[0.22em] text-emerald-700">
-                  Marketplace locale
+                  {t("marketplace.kicker")}
                 </p>
                 <h2 className="mt-3 max-w-2xl font-display text-4xl font-semibold leading-tight tracking-[-0.04em] text-emerald-950 sm:text-5xl">
-                  {favoritesOnly ? "Vos offres enregistrées" : "Des offres proches de vos besoins"}
+                  {favoritesOnly ? t("marketplace.favTitle") : t("marketplace.title")}
                 </h2>
               </div>
               <p className="max-w-md text-sm leading-6 text-stone-600">
-                Explorez des produits et services présentés directement par celles et ceux qui les créent.
+                {t("marketplace.sub")}
               </p>
             </div>
 
@@ -593,10 +603,10 @@ onClick={() => onSelectCategory(item.name)}
                         ? "border-emerald-950 bg-emerald-950 text-white"
                         : "border-stone-300 bg-transparent text-stone-600 hover:border-emerald-700 hover:text-emerald-800"
                     }`}
-                    title={item.description}
+                    title={t(`catDesc.${item.name}`)}
                   >
                     {Icon && <Icon size={15} className="transition group-hover:-rotate-6" />}
-                    {item.name}
+                    {t(`cat.${item.name}`)}
                     {typeof realCount === "number" && realCount > 0 && (
                       <span className={`rounded-full px-1.5 py-0.5 text-[10px] font-black ${category === item.name && !favoritesOnly ? "bg-white/20" : "bg-stone-100 text-stone-500"}`}>{realCount}</span>
                     )}
@@ -612,20 +622,20 @@ onClick={() => onSelectCategory(item.name)}
                     : "border-stone-300 text-stone-600 hover:border-rose-200 hover:text-rose-600"
                 }`}
               >
-                <Heart size={16} fill={favoritesOnly ? "currentColor" : "none"} /> Favoris
+                <Heart size={16} fill={favoritesOnly ? "currentColor" : "none"} /> {t("marketplace.favorites")}
               </button>
             </div>
 
             {(query || location !== "Toutes les villes") && (
               <div className="mt-5 flex flex-wrap items-center gap-2 text-sm text-stone-500">
                 <SlidersHorizontal size={16} />
-                <span>{filteredProducts.length} résultat(s)</span>
+                <span>{t("marketplace.results", { count: filteredProducts.length })}</span>
                 <button
                   type="button"
 onClick={onClearFilters}
                   className="font-bold text-emerald-800 hover:underline"
                 >
-                  Effacer les filtres
+                  {t("marketplace.clearFilters")}
                 </button>
               </div>
             )}
@@ -646,15 +656,15 @@ onClick={onClearFilters}
             ) : (
               <div className="mt-12 border-y border-stone-200 py-20 text-center">
                 <Search size={30} className="mx-auto text-stone-300" />
-                <h3 className="mt-4 font-display text-2xl font-semibold text-emerald-950">Aucune offre trouvée</h3>
+                <h3 className="mt-4 font-display text-2xl font-semibold text-emerald-950">{t("marketplace.noResultsTitle")}</h3>
                 <p className="mx-auto mt-2 max-w-sm text-sm leading-6 text-stone-500">
-                  Essayez une autre catégorie ou une recherche plus simple.
+                  {t("marketplace.noResultsBody")}
                 </p>
                 <button
 onClick={onClearFilters}
                   className="mt-5 text-sm font-bold text-emerald-800 hover:underline"
                 >
-                  Voir toutes les offres
+                  {t("marketplace.seeAll")}
                 </button>
               </div>
             )}
@@ -670,10 +680,10 @@ onClick={onClearFilters}
           <div className="mx-auto max-w-[1600px] px-4 sm:px-6 md:px-8 xl:px-12">
             <div className="flex items-end justify-between gap-4">
               <div>
-                <p className="text-xs font-black uppercase tracking-[0.22em] text-emerald-700">Publications &amp; actualités</p>
-                <h2 className="mt-2 max-w-2xl font-display text-3xl font-semibold tracking-[-0.03em] text-emerald-950 sm:text-4xl">La communauté publie, partage et grandit.</h2>
+                <p className="text-xs font-black uppercase tracking-[0.22em] text-emerald-700">{t("pubs.kicker")}</p>
+                <h2 className="mt-2 max-w-2xl font-display text-3xl font-semibold tracking-[-0.03em] text-emerald-950 sm:text-4xl">{t("pubs.title")}</h2>
               </div>
-              <p className="hidden max-w-[11rem] text-right text-[11px] font-semibold leading-4 text-stone-400 sm:block">Les dernières nouvelles des pages entreprises</p>
+              <p className="hidden max-w-[11rem] text-right text-[11px] font-semibold leading-4 text-stone-400 sm:block">{t("pubs.note")}</p>
             </div>
             <CommunityFeed onOpenBusiness={onOpenBusinessProfile} onShareBusiness={onShareBusiness} onPublish={onPublish} />
           </div>
@@ -688,7 +698,7 @@ onClick={onClearFilters}
             <div className="relative overflow-hidden rounded-[1.75rem]">
               <img
                 src="https://images.pexels.com/photos/31283908/pexels-photo-31283908.jpeg?auto=compress&cs=tinysrgb&fit=crop&h=1000&w=1200"
-                alt="Producteur de cacao au travail"
+                alt={t("act.imgAlt")}
                 className="aspect-[4/3] w-full object-cover lg:aspect-[4/5]"
               />
             </div>
@@ -699,18 +709,18 @@ onClick={onClearFilters}
               transition={{ duration: 0.65 }}
               className="lg:pl-12"
             >
-              <span className="text-xs font-black uppercase tracking-[0.22em] text-lime-300">Pour les acteurs locaux</span>
+              <span className="text-xs font-black uppercase tracking-[0.22em] text-lime-300">{t("act.kicker")}</span>
               <h2 className="mt-5 max-w-xl font-display text-4xl font-semibold leading-[1.05] tracking-[-0.04em] sm:text-6xl">
-                Votre travail mérite d'être trouvé.
+                {t("act.title")}
               </h2>
               <p className="mt-6 max-w-xl text-base leading-7 text-white/70 sm:text-lg">
-                Créez une présence professionnelle, publiez une offre en quelques minutes et échangez directement avec de nouveaux clients.
+                {t("act.body")}
               </p>
               <div className="mt-8 space-y-4">
                 {[
-                  "Une publication simple, même sur mobile",
-                  "Un contact direct avec les clients",
-                  "Des profils conçus pour renforcer la confiance",
+                  t("act.li1"),
+                  t("act.li2"),
+                  t("act.li3"),
                 ].map((item) => (
                   <div key={item} className="flex items-center gap-3 text-sm font-semibold text-white/90">
                     <span className="grid h-6 w-6 place-items-center rounded-full bg-lime-300 text-emerald-950">
@@ -725,7 +735,7 @@ onClick={onClearFilters}
                 onClick={onPublish}
                 className="mt-10 inline-flex items-center gap-2 rounded-full bg-lime-300 px-6 py-3.5 text-sm font-black text-emerald-950 transition hover:bg-lime-200"
               >
-                Publier ma première offre <ArrowRight size={17} />
+                {t("act.button")} <ArrowRight size={17} />
               </button>
             </motion.div>
           </div>
@@ -735,23 +745,23 @@ onClick={onClearFilters}
           <div className="mx-auto max-w-[1600px] px-4 sm:px-6 md:px-8 xl:px-12">
             <div className="grid gap-10 border-b border-stone-300 pb-16 lg:grid-cols-[1fr_1.1fr] lg:items-end">
               <div>
-                <p className="text-xs font-black uppercase tracking-[0.22em] text-emerald-700">La vision Économia</p>
+                <p className="text-xs font-black uppercase tracking-[0.22em] text-emerald-700">{t("vision.kicker")}</p>
                 <h2 className="mt-4 font-display text-4xl font-semibold leading-[1.08] tracking-[-0.04em] text-emerald-950 sm:text-6xl">
-                  Commencer simple. Construire grand.
+                  {t("vision.title")}
                 </h2>
               </div>
               <p className="max-w-2xl text-base leading-7 text-stone-600 sm:text-lg">
-                La marketplace est le premier pont. Demain, Économia réunira contenu, formation, communauté et outils professionnels dans un même écosystème africain.
+                {t("vision.body")}
               </p>
             </div>
 
             <div className="grid divide-y divide-stone-300 sm:grid-cols-2 sm:divide-x sm:[&>*:nth-child(odd)]:border-l-0 lg:grid-cols-5 lg:divide-y-0 lg:[&>*]:border-l lg:[&>*:first-child]:border-l-0">
               {[
-                ["01", "Marketplace", "Vendre et trouver localement"],
-                ["02", "Media", "S'inspirer par des histoires utiles"],
-                ["03", "Academy", "Développer des compétences"],
-                ["04", "Community", "Créer des collaborations"],
-                ["05", "Services", "Piloter son activité"],
+                ["01", "Marketplace", t("vision.m1")],
+                ["02", "Media", t("vision.m2")],
+                ["03", "Academy", t("vision.m3")],
+                ["04", "Community", t("vision.m4")],
+                ["05", "Services", t("vision.m5")],
               ].map(([number, title, description], index) => (
                 <motion.div
                   key={title}
