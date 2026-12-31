@@ -56,6 +56,8 @@ import { resolveCityCoordinates, jitterFromId } from "./lib/geo";
 import LeafletMap from "./components/LeafletMap";
 import visionTechLogo from "./assets/visiontech-logo.jpg";
 import { ModalShell } from "./components/ModalShell";
+import { VideoWatermark } from "./components/VideoWatermark";
+import { burnInEconomiaWatermark, isVideoFile } from "./lib/watermark";
 import { ManualPaymentModal } from "./components/ManualPaymentModal";
 import { HomePage } from "./pages/HomePage";
 import { OpportunitesPage } from "./pages/OpportunitesPage";
@@ -1845,7 +1847,7 @@ function PublishEducationalVideoModal({
               <span className="flex aspect-video flex-col items-center justify-center gap-3 px-5 text-center text-white/75">
                 <span className="grid h-14 w-14 place-items-center rounded-full bg-lime-300 text-emerald-950"><UploadCloud size={25} /></span>
                 <span className="text-sm font-black">Choisir une vidéo</span>
-                <span className="text-xs text-white/45">MP4, WebM ou MOV · 50 Mo maximum</span>
+                <span className="text-xs text-white/45">MP4, WebM ou MOV · 50 Mo maximum · insigne Économia gravé automatiquement (≤ 3 min)</span>
               </span>
             )}
             <input type="file" accept="video/mp4,video/webm,video/quicktime" className="sr-only" onChange={(event) => chooseFile(event.target.files?.[0])} />
@@ -1953,7 +1955,10 @@ function VideoPlayerModal({ video, related, onOpenRelated, onClose, onShare }: {
               title={video.title}
             />
           ) : (
-            <video src={video.videoUrl} poster={video.thumbnailUrl} controls autoPlay playsInline preload="metadata" className="aspect-video max-h-[70dvh] w-full object-contain" />
+            <>
+              <video src={video.videoUrl} poster={video.thumbnailUrl} controls autoPlay playsInline preload="metadata" className="aspect-video max-h-[70dvh] w-full object-contain" />
+              <VideoWatermark />
+            </>
           )}
         </div>
       </div>
@@ -2047,7 +2052,14 @@ function NewPostComposer({ businessId, onPosted }: { businessId: string; onPoste
       let mediaUrl: string | undefined;
       let mediaType: "image" | "video" | undefined;
       if (file && preview) {
-        mediaUrl = await uploadBusinessMedia("business-posts", file);
+        let fileToUpload = file;
+        if (preview.type === "video" && isVideoFile(file)) {
+          setPosting(true);
+          const branded = await burnInEconomiaWatermark(file);
+          if (branded.burnedIn) fileToUpload = branded.file;
+          else setError("Insigne gravé impossible — la vidéo sera publiée avec l'insigne à l'écran uniquement.");
+        }
+        mediaUrl = await uploadBusinessMedia("business-posts", fileToUpload);
         mediaType = preview.type;
       }
       await createBusinessPost({ businessId, content: content.trim() || undefined, mediaUrl, mediaType });
@@ -2081,6 +2093,7 @@ function NewPostComposer({ businessId, onPosted }: { businessId: string; onPoste
           {posting && <LoaderCircle size={14} className="animate-spin" />} Publier
         </button>
       </div>
+      <p className="mt-2 text-[10px] leading-4 text-stone-400">Les vidéos reçoivent automatiquement l'insigne Économia, gravé dans le fichier — même partagées ailleurs, elles affichent votre marque.</p>
     </div>
   );
 }
@@ -4015,7 +4028,14 @@ export default function App() {
               let savedInDatabase = false;
               let databaseId: string | undefined;
               if (isSupabaseConfigured && video.uploadFile) {
-                const uploaded = await uploadVideoFile(video.uploadFile);
+                let fileToUpload = video.uploadFile;
+                if (isVideoFile(fileToUpload)) {
+                  showToast("Incrustation de l'insigne Économia…", "neutral");
+                  const branded = await burnInEconomiaWatermark(fileToUpload);
+                  if (branded.burnedIn) fileToUpload = branded.file;
+                  else showToast("Insigne gravé impossible (durée > 3 min ?) — l'insigne restera affiché à l'écran.", "neutral");
+                }
+                const uploaded = await uploadVideoFile(fileToUpload);
                 videoUrl = uploaded.publicUrl;
                 databaseId = await createEducationalVideo({
                   title: video.title,

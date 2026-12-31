@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { VideoWatermark } from "./VideoWatermark";
 import { MessageCircle, Trash2, LoaderCircle, BadgeCheck, Share2, ArrowRight } from "lucide-react";
 import {
   fetchPostComments,
@@ -138,7 +139,7 @@ export function BusinessPostCard({
         <img src={post.mediaUrl} alt="" loading="lazy" decoding="async" className="max-h-[28rem] w-full object-cover" />
       )}
       {post.mediaUrl && post.mediaType === "video" && (
-        <video src={post.mediaUrl} controls playsInline className="max-h-[28rem] w-full bg-black object-contain" />
+        <span className="relative block"><video src={post.mediaUrl} controls playsInline className="max-h-[28rem] w-full bg-black object-contain" /><VideoWatermark /></span>
       )}
 
       <div className="px-4 pb-4 pt-3">

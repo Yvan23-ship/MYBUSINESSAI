@@ -1,4 +1,5 @@
 import { supabase } from "./supabase";
+import { burnInEconomiaWatermark } from "./watermark";
 import { uploadPublicImage } from "./database";
 
 const requireSupabase = () => {
@@ -150,7 +151,13 @@ export async function createStory(input: {
   }
 
   const mediaType: "image" | "video" = input.mediaFile.type.startsWith("video/") ? "video" : "image";
-  const mediaUrl = await uploadPublicImage("stories", input.mediaFile);
+  let mediaFile = input.mediaFile;
+  if (mediaType === "video") {
+    const branded = await burnInEconomiaWatermark(mediaFile);
+    if (branded.burnedIn) mediaFile = branded.file;
+    else console.warn("[economia] Insigne gravé impossible pour cette story, l'overlay à l'écran reste actif :", branded.reason);
+  }
+  const mediaUrl = await uploadPublicImage("stories", mediaFile);
 
   const { error } = await client.from("stories").insert({
     author_id: authData.user.id,

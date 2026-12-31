@@ -8,6 +8,7 @@ import {
   registerStoryView,
 } from "../lib/stories";
 import { fetchMyBusiness } from "../lib/database";
+import { VideoWatermark } from "./VideoWatermark";
 
 const STORY_DURATION_MS = 6000; // durée d'affichage d'une image (les vidéos vont jusqu'à leur fin)
 
@@ -199,6 +200,7 @@ function StoryViewer({ stories, startIndex, onClose, onOpenListing, onOpenBusine
               className="h-full w-full object-contain"
               autoPlay
               playsInline
+              controls={false}
               onTimeUpdate={(e) => {
                 const v = e.currentTarget;
                 if (v.duration) setProgress((v.currentTime / v.duration) * 100);
@@ -207,6 +209,7 @@ function StoryViewer({ stories, startIndex, onClose, onOpenListing, onOpenBusine
             />
           )}
 
+          {story.mediaType !== "image" && <VideoWatermark compact />}
           {/* Zones tactiles précédent / suivant */}
           <button onClick={() => goTo(index - 1)} className="absolute inset-y-0 left-0 w-1/3" aria-label="Précédent" />
           <button onClick={() => goTo(index + 1)} className="absolute inset-y-0 right-0 w-1/3" aria-label="Suivant" />
@@ -316,6 +319,7 @@ export function StoryComposer({ onClose, onCreated }: { onClose: () => void; onC
           )}
           <input type="file" accept="image/*,video/mp4" className="hidden" onChange={(e) => chooseFile(e.target.files?.[0])} />
         </label>
+        <p className="text-[10px] leading-4 text-stone-400">Les vidéos reçoivent l'insigne Économia, gravé dans le fichier.</p>
 
         {/* Titre */}
         <input
