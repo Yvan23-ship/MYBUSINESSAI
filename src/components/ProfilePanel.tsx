@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { motion } from "framer-motion";
 import type { LucideIcon } from "lucide-react";
-import { CheckCircle2, LoaderCircle, LogOut, PackageCheck, Settings, ShieldCheck, ShoppingCart, Star, Store, UploadCloud, XCircle } from "lucide-react";
+import { CheckCircle2, LoaderCircle, LogOut, PackageCheck, Settings, ShieldCheck, ShoppingCart, Star, Store, UploadCloud, XCircle, Zap } from "lucide-react";
 import { ModalShell } from "./ModalShell";
 import { WalletPanel } from "./WalletPanel";
 import { RealOrdersPanel } from "./OrdersPanels";
@@ -21,6 +21,7 @@ export function ProfilePanel({
   onRequestVerification,
   onLogout,
   onEditProfile,
+  onBoost,
 }: {
   variant?: "modal" | "page";
   userName: string;
@@ -33,6 +34,8 @@ export function ProfilePanel({
   onRequestVerification: (note: string, documentUrl?: string, documentUrl2?: string) => Promise<DoubleScanResult | void> | DoubleScanResult | void;
   onLogout: () => Promise<void> | void;
   onEditProfile?: () => void;
+  /** Boost sponsorisé d'une offre (ouvre la modale Pub Économia) */
+  onBoost?: (product: Product) => void;
 }) {
   const [tab, setTab] = useState<"activity" | "orders" | "offers">("activity");
   const [verificationOpen, setVerificationOpen] = useState(false);
@@ -55,7 +58,7 @@ export function ProfilePanel({
     return () => { cancelled = true; };
   }, []);
   const realOrdersCount = buyerOrdersCount + sellerOrdersCount;
-  const ownProducts = products.filter((product) => product.seller === "Votre boutique");
+  const ownProducts = products.filter((product) => product.seller === "Votre boutique" || (userName && product.seller === userName && product.databaseId));
   const profileStats: { label: string; value: string | number; icon: LucideIcon }[] = [
     { label: "Offres publiées", value: ownProducts.length, icon: Store },
     { label: "Demandes en cours", value: orders.filter((order) => order.status !== "Terminée").length, icon: ShoppingCart },
@@ -269,7 +272,12 @@ export function ProfilePanel({
                     <div className="min-w-0 flex-1 py-1">
                       <p className="truncate text-sm font-bold">{product.title}</p>
                       <p className="mt-1 text-xs text-stone-500">{formatPrice(product.price)}</p>
-                      <p className="mt-2 text-[11px] font-bold text-amber-700">{product.status || "Publié"}</p>
+                      <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
+                        <p className="text-[11px] font-bold text-amber-700">{product.status || "Publié"}</p>
+                        {onBoost && product.databaseId && (
+                          <button onClick={() => onBoost(product)} className="flex items-center gap-1.5 rounded-full bg-emerald-950 px-3 py-1.5 text-[10px] font-black text-lime-300 transition hover:bg-emerald-800"><Zap size={11} /> Booster</button>
+                        )}
+                      </div>
                     </div>
                   </div>
                 ))}

@@ -25,6 +25,7 @@ import {
 } from "../lib/opportunities";
 import { OpportunityComposer } from "../components/OpportunityComposer";
 import { EducationalVideoCard, type EducationalVideo } from "../components/EducationalVideos";
+import { fetchActiveBoostIds } from "../lib/sponsored";
 
 const typeIcons: Record<OpportunityType, typeof Briefcase> = {
   investment: TrendingUp,
@@ -82,10 +83,17 @@ export function OpportunitesPage({
     return () => { cancelled = true; };
   }, [type]);
 
-  const opportunityVideos = useMemo(
-    () => videos.filter((video) => video.category === "Opportunités" && video.status !== "Masqué").slice(0, 8),
-    [videos],
-  );
+  const [boostedIds, setBoostedIds] = useState<Set<string>>(new Set());
+  useEffect(() => {
+    fetchActiveBoostIds().then(setBoostedIds).catch(() => undefined);
+  }, []);
+
+  const opportunityVideos = useMemo(() => {
+    const list = videos.filter((video) => video.category === "Opportunités" && video.status !== "Masqué");
+    // Contenus sponsorisés (boost actif) en premier, ordre relatif conservé
+    const isBoosted = (video: EducationalVideo) => Boolean(video.databaseId && boostedIds.has(video.databaseId));
+    return [...list].sort((a, b) => Number(isBoosted(b)) - Number(isBoosted(a))).slice(0, 8);
+  }, [videos, boostedIds]);
 
   const startPublish = () => {
     if (!isAuthenticated) {
@@ -204,7 +212,7 @@ export function OpportunitesPage({
             <div className="no-scrollbar -mx-1 mt-5 flex gap-4 overflow-x-auto px-1 pb-3">
               {opportunityVideos.map((video) => (
                 <div key={video.id} className="w-[280px] shrink-0 sm:w-[320px]">
-                  <EducationalVideoCard video={video} onOpen={() => onOpenVideo(video)} />
+                  <EducationalVideoCard video={video} onOpen={() => onOpenVideo(video)} sponsored={Boolean(video.databaseId && boostedIds.has(video.databaseId))} />
                 </div>
               ))}
             </div>

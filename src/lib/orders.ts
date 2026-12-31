@@ -216,7 +216,7 @@ export type WalletState = {
 
 export type WalletTransaction = {
   id: string;
-  type: "deposit" | "withdrawal" | "order_payment" | "order_refund" | "order_release";
+  type: "deposit" | "withdrawal" | "order_payment" | "order_refund" | "order_release" | "boost";
   amount: number;
   relatedOrderId: string | null;
   isSimulated: boolean;
@@ -261,6 +261,7 @@ export const walletTransactionLabel: Record<WalletTransaction["type"], string> =
   order_payment: "Paiement d'une commande",
   order_refund: "Remboursement (litige)",
   order_release: "Vente créditée",
+  boost: "Boost publicitaire (Pub Économia)",
 };
 
 // ------------------------------------------------------------------

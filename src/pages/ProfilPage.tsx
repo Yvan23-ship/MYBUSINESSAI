@@ -16,6 +16,7 @@ export function ProfilPage({
   onEditProfile,
   onRequestVerification,
   onLogout,
+  onBoost,
 }: {
   userName: string;
   userVerified: boolean;
@@ -27,6 +28,7 @@ export function ProfilPage({
   onEditProfile: () => void;
   onRequestVerification: (note: string, documentUrl?: string, documentUrl2?: string) => Promise<DoubleScanResult | void> | DoubleScanResult | void;
   onLogout: () => Promise<void> | void;
+  onBoost?: (product: Product) => void;
 }) {
   return (
     <div className="min-h-[100dvh] bg-[#f7f5ed] pb-28 pt-[68px] sm:pt-[72px]">
@@ -51,6 +53,7 @@ export function ProfilPage({
             onEditProfile={onEditProfile}
             onRequestVerification={onRequestVerification}
             onLogout={onLogout}
+            onBoost={onBoost}
           />
         )}
       </div>

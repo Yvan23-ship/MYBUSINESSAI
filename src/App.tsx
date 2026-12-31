@@ -58,6 +58,8 @@ import visionTechLogo from "./assets/visiontech-logo.jpg";
 import { ModalShell } from "./components/ModalShell";
 import { VideoWatermark } from "./components/VideoWatermark";
 import { ListingGallery } from "./components/ListingGallery";
+import { BoostModal } from "./components/BoostModal";
+import { Zap } from "lucide-react";
 import { burnInEconomiaWatermark, isVideoFile } from "./lib/watermark";
 import { generateSealCode, registerWatermarkSeal } from "./lib/seals";
 import { ManualPaymentModal } from "./components/ManualPaymentModal";
@@ -1908,7 +1910,7 @@ function PublishEducationalVideoModal({
 
 // Détecte un lien Google Drive et le convertit en URL de lecteur intégrable
 // (Drive refuse la lecture directe via une balise <video>, il faut son propre lecteur).
-function VideoPlayerModal({ video, related, onOpenRelated, onClose, onShare }: { video: EducationalVideo; related: EducationalVideo[]; onOpenRelated: (video: EducationalVideo) => void; onClose: () => void; onShare: () => void }) {
+function VideoPlayerModal({ video, related, onOpenRelated, onClose, onShare, onBoost }: { video: EducationalVideo; related: EducationalVideo[]; onOpenRelated: (video: EducationalVideo) => void; onClose: () => void; onShare: () => void; onBoost?: () => void }) {
   const driveEmbedUrl = getDriveEmbedUrl(video.videoUrl);
   const storageKey = "economia-saved-videos";
   const [saved, setSaved] = useState<boolean>(() => {
@@ -1984,6 +1986,7 @@ function VideoPlayerModal({ video, related, onOpenRelated, onClose, onShare }: {
           </div>
           <div className="flex flex-wrap gap-2">
             <button onClick={onShare} className="flex min-h-11 items-center gap-2 rounded-full border border-stone-200 px-5 text-xs font-black text-stone-600 transition hover:border-emerald-700 hover:text-emerald-900"><Share2 size={16} /> Partager</button>
+            {onBoost && <button onClick={onBoost} className="flex min-h-11 items-center gap-2 rounded-full bg-emerald-950 px-5 text-xs font-black text-lime-300 transition hover:bg-emerald-800"><Zap size={16} /> Booster ma vidéo</button>}
             <button
               onClick={toggleSave}
               aria-pressed={saved}
@@ -2937,6 +2940,7 @@ export default function App() {
   const [aiOpen, setAiOpen] = useState(false);
   const [educationalVideos, setEducationalVideos] = useState<EducationalVideo[]>(initialEducationalVideos);
   const [selectedVideo, setSelectedVideo] = useState<EducationalVideo | null>(null);
+  const [boostTarget, setBoostTarget] = useState<{ type: "listing" | "educational_video"; id: string; title: string } | null>(null);
   const [videoPublishOpen, setVideoPublishOpen] = useState(false);
   const [platformStats, setPlatformStats] = useState<PlatformStats>({ totalUsers: 0, totalListings: 0, categoryCounts: {} });
   const [testimonials, setTestimonials] = useState<Testimonial[]>([]);
@@ -3777,6 +3781,7 @@ export default function App() {
           onRequireAuth={() => setAuthOpen(true)}
           onPublish={() => navigate("/publier")}
           onEditProfile={() => setBusinessSpaceOpen(true)}
+          onBoost={(product) => product.databaseId && setBoostTarget({ type: "listing", id: product.databaseId, title: product.title })}
           onRequestVerification={async (note, documentUrl, documentUrl2) => {
             if (!isSupabaseConfigured) return;
             const scan = await submitDoubleScan(note, documentUrl, documentUrl2);
@@ -4090,6 +4095,7 @@ export default function App() {
             onOpenRelated={(next) => setSelectedVideo(next)}
             onClose={() => { setSelectedVideo(null); clearSharedRoute(); }}
             onShare={() => void sharePublication("video", selectedVideo.databaseId || String(selectedVideo.id), selectedVideo.title, selectedVideo.status === "En attente")}
+            onBoost={userName && selectedVideo.databaseId && selectedVideo.creator === userName ? () => setBoostTarget({ type: "educational_video", id: selectedVideo.databaseId as string, title: selectedVideo.title }) : undefined}
           />
         )}
         {notificationsOpen && (
@@ -4145,6 +4151,15 @@ export default function App() {
           />
         )}
         {businessSpaceOpen && <BusinessSpaceModal onClose={() => setBusinessSpaceOpen(false)} />}
+        {boostTarget && (
+          <BoostModal
+            targetType={boostTarget.type}
+            targetId={boostTarget.id}
+            targetTitle={boostTarget.title}
+            onClose={() => setBoostTarget(null)}
+            onBoosted={() => showToast("Votre boost est actif — l'offre est qualifiée Sponsorisé.", "success", true)}
+          />
+        )}
         {opportunityComposerOpen && (
           <OpportunityComposer
             onClose={() => setOpportunityComposerOpen(false)}

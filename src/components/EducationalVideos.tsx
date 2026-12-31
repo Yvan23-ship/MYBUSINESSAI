@@ -41,7 +41,7 @@ export function getDriveEmbedUrl(url: string): string | null {
   return null;
 }
 
-export function EducationalVideoCard({ video, onOpen }: { video: EducationalVideo; onOpen: () => void }) {
+export function EducationalVideoCard({ video, onOpen, sponsored = false }: { video: EducationalVideo; onOpen: () => void; sponsored?: boolean }) {
   const driveEmbedUrl = getDriveEmbedUrl(video.videoUrl);
   return (
     <motion.article initial={{ opacity: 0, y: 20 }} whileInView={{ opacity: 1, y: 0 }} viewport={{ once: true, margin: "-30px" }} whileHover={{ y: -4 }} className="group min-w-0">
@@ -58,6 +58,7 @@ export function EducationalVideoCard({ video, onOpen }: { video: EducationalVide
           <span className="absolute inset-0 grid place-items-center"><span className="grid h-12 w-12 place-items-center rounded-full bg-white/90 text-emerald-950 shadow-lg transition group-hover:scale-110"><Play size={20} fill="currentColor" /></span></span>
           <span className="absolute bottom-3 right-3 rounded-md bg-black/75 px-2 py-1 text-[10px] font-black text-white">{formatDuration(video.duration)}</span>
           {video.status !== "Publié" && <span className="absolute left-3 top-3 rounded-full bg-amber-100 px-3 py-1 text-[10px] font-black text-amber-800">{video.status}</span>}
+          {sponsored && <span className="absolute left-3 bottom-3 flex items-center gap-1 rounded-full bg-lime-400/95 px-2.5 py-1 text-[9px] font-black uppercase tracking-[0.14em] text-emerald-950 shadow">Sponsorisé</span>}
         </span>
         <span className="mt-4 flex items-center gap-2 text-[10px] font-black uppercase tracking-[0.13em] text-emerald-700"><BookOpen size={14} /> {video.category} · {video.level}</span>
         <span className="mt-2 line-clamp-2 text-lg font-black leading-snug text-stone-900 transition group-hover:text-emerald-800">{video.title}</span>

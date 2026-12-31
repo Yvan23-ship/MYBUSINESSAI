@@ -113,6 +113,94 @@ Deno.serve(async (request) => {
       return json({ balance: newBalance });
     }
 
+
+    // ------------------------------------------------------------------
+    // Boost sponsorisé ("Pub Économia") — débit SIMULÉ du portefeuille Ecocash.
+    // Le vendeur booste UNIQUEMENT son annonce ou SA vidéo (vérification de
+    // propriété côté serveur). Aucune vraie transaction Mobile Money n'est faite.
+    // ------------------------------------------------------------------
+    if (action === "boost") {
+      const targetType = String(payload.targetType ?? "");
+      const targetId = String(payload.targetId ?? "");
+      const pkg = String(payload.package ?? "");
+      const PACKAGES: Record<string, { amount: number; hours: number }> = {
+        boost_24h: { amount: 1000, hours: 24 },
+        boost_72h: { amount: 2500, hours: 72 },
+        boost_7d: { amount: 5000, hours: 168 },
+      };
+      const chosen = PACKAGES[pkg];
+      if (!chosen) return json({ error: "Forfait inconnu. Choisissez 24h, 3 jours ou 7 jours." }, 400);
+      if (!["listing", "educational_video"].includes(targetType)) return json({ error: "Cible invalide." }, 400);
+      if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(targetId)) {
+        return json({ error: "Identifiant invalide." }, 400);
+      }
+
+      // Propriété de la cible : jamais le contenu d'un autre membre
+      if (targetType === "listing") {
+        const { data: target, error } = await admin.from("listings").select("id, seller_id").eq("id", targetId).maybeSingle();
+        if (error || !target) return json({ error: "Annonce introuvable." }, 404);
+        if (target.seller_id !== callerId) return json({ error: "Vous ne pouvez booster que vos propres annonces." }, 403);
+      } else {
+        const { data: target, error } = await admin.from("educational_videos").select("id, creator_id").eq("id", targetId).maybeSingle();
+        if (error || !target) return json({ error: "Vidéo introuvable." }, 404);
+        if (target.creator_id !== callerId) return json({ error: "Vous ne pouvez booster que vos propres vidéos." }, 403);
+      }
+
+      const { data: wallet, error: fetchError } = await admin
+        .from("wallets")
+        .select("balance")
+        .eq("profile_id", callerId)
+        .single();
+      if (fetchError || !wallet) return json({ error: "Portefeuille introuvable." }, 404);
+      if (Number(wallet.balance) < chosen.amount) {
+        return json({ error: `Solde insuffisant : ${chosen.amount} XAF requis pour ce boost.` }, 409);
+      }
+
+      const newBalance = Number(wallet.balance) - chosen.amount;
+      const { error: updateError } = await admin
+        .from("wallets")
+        .update({ balance: newBalance, updated_at: new Date().toISOString() })
+        .eq("profile_id", callerId);
+      if (updateError) return json({ error: "Le boost a échoué." }, 500);
+
+      const endsAt = new Date(Date.now() + chosen.hours * 3600 * 1000).toISOString();
+      const { error: placementError } = await admin.from("sponsored_placements").insert({
+        advertiser_id: callerId,
+        target_type: targetType,
+        target_id: targetId,
+        package_id: pkg,
+        amount: chosen.amount,
+        status: "active",
+        ends_at: endsAt,
+      });
+      if (placementError) {
+        // Remboursement simulé si le placement n'a pas pu être créé — jamais de débit perdu
+        const { error: refundError } = await admin
+          .from("wallets")
+          .update({ balance: wallet.balance, updated_at: new Date().toISOString() })
+          .eq("profile_id", callerId);
+        if (refundError) console.error("boost placement + remboursement en échec", placementError, refundError);
+        return json({ error: "Le boost n'a pas pu être enregistré. Votre solde n'a pas été débité." }, 500);
+      }
+
+      await admin.from("wallet_transactions").insert({
+        profile_id: callerId,
+        type: "boost",
+        amount: chosen.amount,
+        is_simulated: true,
+      });
+      await admin.from("admin_audit_log").insert({
+        actor_id: callerId,
+        actor_role: "seller",
+        action: "boost_started",
+        target_type: targetType,
+        target_id: targetId,
+        detail: { package: pkg, amount: chosen.amount, hours: chosen.hours },
+      });
+
+      return json({ balance: newBalance, ends_at: endsAt });
+    }
+
     return json({ error: "Action inconnue." }, 400);
   } catch (error) {
     console.error(error);

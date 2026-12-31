@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
+import { fetchActiveBoostIds } from "../lib/sponsored";
 import { useNavigate } from "react-router-dom";
 import { motion } from "framer-motion";
 import {
@@ -42,12 +43,14 @@ function ProductCard({
   onFavorite,
   onOpen,
   index,
+  sponsored = false,
 }: {
   product: Product;
   favorite: boolean;
   onFavorite: () => void;
   onOpen: () => void;
   index: number;
+  sponsored?: boolean;
 }) {
   const { t } = useLanguage();
   return (
@@ -80,6 +83,9 @@ function ProductCard({
             {typeof product.trustScore === "number" && product.trustScore >= 70 ? t("card.trust", { score: Math.round(product.trustScore) }) : t("card.verified")}
           </span>
         ) : null}
+        {sponsored && (
+          <span className="pointer-events-none absolute bottom-3 left-3 flex items-center gap-1 rounded-full bg-lime-400/95 px-2.5 py-1 text-[9px] font-black uppercase tracking-[0.14em] text-emerald-950 shadow backdrop-blur-sm">Sponsorisé</span>
+        )}
         <span className="pointer-events-none absolute bottom-3 left-1/2 -translate-x-1/2 translate-y-2 rounded-full bg-white/95 px-4 py-2 text-[10px] font-black uppercase tracking-[0.14em] text-emerald-950 opacity-0 shadow-lg backdrop-blur transition-all duration-300 group-hover:translate-y-0 group-hover:opacity-100">
           {t("card.quickView")}
         </span>
@@ -446,6 +452,16 @@ export function HomePage({
 }: HomePageProps) {
   const { t } = useLanguage();
   const navigate = useNavigate();
+  const [boostedIds, setBoostedIds] = useState<Set<string>>(new Set());
+  useEffect(() => {
+    fetchActiveBoostIds().then(setBoostedIds).catch(() => undefined);
+  }, []);
+  // Contenus boostés (sponsorisés) en premier, ordre relatif conservé — façon pub Meta/TikTok
+  const orderedProducts = useMemo(() => {
+    if (!boostedIds.size) return filteredProducts;
+    const isBoosted = (p: Product) => Boolean(p.databaseId && boostedIds.has(p.databaseId));
+    return [...filteredProducts].sort((a, b) => Number(isBoosted(b)) - Number(isBoosted(a)));
+  }, [filteredProducts, boostedIds]);
 
   return (
     <main>
@@ -676,7 +692,7 @@ onClick={onClearFilters}
 
             {filteredProducts.length > 0 ? (
               <div className="mt-8 grid gap-x-4 gap-y-10 sm:mt-10 sm:grid-cols-2 sm:gap-x-5 sm:gap-y-12 lg:grid-cols-3 2xl:grid-cols-4">
-                {filteredProducts.map((product, index) => (
+                {orderedProducts.map((product, index) => (
                   <ProductCard
                     key={product.id}
                     product={product}
@@ -684,6 +700,7 @@ onClick={onClearFilters}
                     favorite={favorites.includes(product.id)}
                     onFavorite={() => onToggleFavorite(product.id)}
                     onOpen={() => onOpenProduct(product)}
+                    sponsored={Boolean(product.databaseId && boostedIds.has(product.databaseId))}
                   />
                 ))}
               </div>

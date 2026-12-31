@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { Film, UploadCloud, Users, Play, X, Eye } from "lucide-react";
 import { EducationalVideoCard, videoCategories, type EducationalVideo } from "../components/EducationalVideos";
+import { fetchActiveBoostIds } from "../lib/sponsored";
 
 // Page /savoir-faire (alias /videos) — bibliothèque vidéo des acteurs locaux :
 // tutoriels, démonstrations, présentations d'entreprises, formations.
@@ -14,6 +15,11 @@ export function SavoirFairePage({
   onPublishVideo: () => void;
 }) {
   const [category, setCategory] = useState<(typeof videoCategories)[number]>("Toutes");
+  const [boostedIds, setBoostedIds] = useState<Set<string>>(new Set());
+
+  useEffect(() => {
+    fetchActiveBoostIds().then(setBoostedIds).catch(() => undefined);
+  }, []);
   // Reprise façon YouTube : mémoire locale de la dernière vidéo regardée.
   const [resume, setResume] = useState<EducationalVideo | null>(null);
 
@@ -38,10 +44,12 @@ export function SavoirFairePage({
   const publishedVideos = videos.filter((video) => video.status !== "Masqué");
   const totalViews = publishedVideos.reduce((sum, video) => sum + video.views, 0);
 
-  const visible = useMemo(
-    () => videos.filter((video) => video.status !== "Masqué" && (category === "Toutes" || video.category === category)),
-    [videos, category],
-  );
+  const visible = useMemo(() => {
+    const list = videos.filter((video) => video.status !== "Masqué" && (category === "Toutes" || video.category === category));
+    // Contenus sponsorisés (boost actif) en premier, ordre relatif conservé
+    const isBoosted = (video: EducationalVideo) => Boolean(video.databaseId && boostedIds.has(video.databaseId));
+    return [...list].sort((a, b) => Number(isBoosted(b)) - Number(isBoosted(a)));
+  }, [videos, category, boostedIds]);
 
   return (
     <div className="min-h-[100dvh] bg-[#edf3ec] pb-28 pt-[68px] sm:pt-[72px]">
@@ -97,7 +105,7 @@ export function SavoirFairePage({
         {/* Grille de lecture */}
         {visible.length ? (
           <div className="mt-6 grid gap-x-5 gap-y-8 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4">
-            {visible.map((video) => <EducationalVideoCard key={video.id} video={video} onOpen={() => onOpenVideo(video)} />)}
+            {visible.map((video) => <EducationalVideoCard key={video.id} video={video} onOpen={() => onOpenVideo(video)} sponsored={Boolean(video.databaseId && boostedIds.has(video.databaseId))} />)}
           </div>
         ) : (
           <div className="mt-8 border-y border-emerald-200 py-16 text-center">
